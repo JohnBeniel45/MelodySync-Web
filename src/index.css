@@ -1,0 +1,171 @@
+@import "tailwindcss";
+
+/* ============================================================================
+   MelodySync Studio — "Obsidian & Analog Amber" Design System
+   Ported directly from StudioDesignSystem.kt + MainActivity.kt
+   ============================================================================ */
+
+:root,
+[data-theme="light"] {
+  --ms-canvas: #f8f9fa;
+  --ms-surface: #ffffff;
+  --ms-surface-elevated: #f1f3f5;
+  --ms-surface-pressed: #e4e4e7;
+  --ms-text-primary: #111113;
+  --ms-text-secondary: #52525b;
+  --ms-text-muted: #71717a;
+
+  --ms-amber: #d97706;
+  --ms-amber-soft: #fff3d6;
+  --ms-live: #16a34a;
+  --ms-error: #dc2626;
+
+  --ms-cta-bg: #111113;
+  --ms-cta-text: #ffffff;
+
+  --ms-rim: rgba(0, 0, 0, 0.08);
+  --ms-specular-top: rgba(0, 0, 0, 0.08);
+  --ms-specular-bottom: rgba(0, 0, 0, 0.03);
+  --ms-spotlight: rgba(255, 244, 214, 0.65);
+
+  --ms-dock-top: rgba(255, 255, 255, 0.96);
+  --ms-dock-bottom: rgba(244, 244, 245, 0.96);
+  --ms-dock-capsule-top: #ffffff;
+  --ms-dock-capsule-bottom: #efeff2;
+  --ms-dock-shadow: 0 8px 24px rgba(0, 0, 0, 0.10);
+}
+
+[data-theme="dark"],
+.dark {
+  --ms-canvas: #09090b;
+  --ms-surface: #121215;
+  --ms-surface-elevated: #1a1a1f;
+  --ms-surface-pressed: #23232a;
+  --ms-text-primary: #fafafa;
+  --ms-text-secondary: #a1a1aa;
+  --ms-text-muted: #71717a;
+
+  --ms-amber: #f59e0b;
+  --ms-amber-soft: #291d0a;
+  --ms-live: #34d399;
+  --ms-error: #fb7185;
+
+  --ms-cta-bg: #f4f4f5;
+  --ms-cta-text: #09090b;
+
+  --ms-rim: rgba(255, 255, 255, 0.09);
+  --ms-specular-top: rgba(255, 255, 255, 0.14);
+  --ms-specular-bottom: rgba(255, 255, 255, 0.02);
+  --ms-spotlight: rgba(41, 29, 10, 0.50);
+
+  --ms-dock-top: rgba(21, 21, 25, 0.95);
+  --ms-dock-bottom: rgba(12, 12, 15, 0.97);
+  --ms-dock-capsule-top: #24242a;
+  --ms-dock-capsule-bottom: #1a1a1f;
+  --ms-dock-shadow: 0 18px 42px rgba(0, 0, 0, 0.60);
+}
+
+@theme {
+  --color-canvas: var(--ms-canvas);
+  --color-surface: var(--ms-surface);
+  --color-surface-elevated: var(--ms-surface-elevated);
+  --color-surface-pressed: var(--ms-surface-pressed);
+  --color-text-primary: var(--ms-text-primary);
+  --color-text-secondary: var(--ms-text-secondary);
+  --color-text-muted: var(--ms-text-muted);
+
+  --color-amber: var(--ms-amber);
+  --color-amber-soft: var(--ms-amber-soft);
+  --color-live: var(--ms-live);
+  --color-error: var(--ms-error);
+
+  --color-cta-bg: var(--ms-cta-bg);
+  --color-cta-text: var(--ms-cta-text);
+  --color-rim: var(--ms-rim);
+
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    font-family: var(--font-sans);
+    background-color: var(--ms-canvas);
+    color: var(--ms-text-primary);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  * {
+    border-color: var(--ms-rim);
+  }
+}
+
+/* Studio Specular Hairline Card Surfaces */
+.studio-card {
+  position: relative;
+  background-color: var(--ms-surface);
+  border: 1px solid var(--ms-rim);
+  box-shadow:
+    inset 0 1px 0 0 var(--ms-specular-top),
+    0 12px 32px -12px rgba(0, 0, 0, 0.35);
+}
+
+.studio-card-elevated {
+  position: relative;
+  background-color: var(--ms-surface-elevated);
+  border: 1px solid var(--ms-rim);
+  box-shadow: inset 0 1px 0 0 var(--ms-specular-top);
+}
+
+.studio-spotlight {
+  background-image: radial-gradient(
+    ellipse 85% 42% at 50% 0%,
+    var(--ms-spotlight) 0%,
+    transparent 72%
+  );
+}
+
+.studio-dock-glass {
+  background: linear-gradient(180deg, var(--ms-dock-top) 0%, var(--ms-dock-bottom) 100%);
+  border: 1px solid var(--ms-rim);
+  box-shadow:
+    inset 0 1px 0 0 var(--ms-specular-top),
+    var(--ms-dock-shadow);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.studio-dock-capsule {
+  background: linear-gradient(180deg, var(--ms-dock-capsule-top) 0%, var(--ms-dock-capsule-bottom) 100%);
+  border: 1px solid var(--ms-rim);
+  box-shadow: inset 0 1px 0 0 var(--ms-specular-top);
+}
+
+/* 60fps Hardware-Accelerated Motion Utilities */
+.gpu-layer {
+  transform: translateZ(0);
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+/* Subtle Studio Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--ms-rim);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ms-text-muted);
+}
