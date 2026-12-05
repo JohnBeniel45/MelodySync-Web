@@ -238,18 +238,84 @@ function resolveShoppingLinks(
 function buildDynamicMusicTheoryReply(lower: string, root: string): TunaAiReply {
   const rootIdx = Math.max(0, CHROMATIC_NOTES.indexOf(root as (typeof CHROMATIC_NOTES)[number]))
   const noteAt = (semi: number) => CHROMATIC_NOTES[(rootIdx + semi) % 12]
-  const isMinor = containsAny(lower, 'sad', 'minor', 'lofi', 'lo-fi', 'dark', 'melancholic')
 
+  if (containsAny(lower, 'neo-soul', 'neosoul', 'neo soul', 'r&b', 'rnb', 'smooth')) {
+    const prog =
+      root === 'A'
+        ? 'Am7 - D9 - Gmaj7 - Cmaj7'
+        : `${noteAt(0)}m7 - ${noteAt(5)}7 - ${noteAt(10)}maj7 - ${noteAt(3)}maj7`
+    return {
+      text: `For a lush **Neo-Soul** groove in ${root}, try **${prog}** at ~84 BPM. Let the 7th and 9th extensions ring cleanly with a gentle thumb-and-fingers pluck or Island Groove strum!`,
+      moodTag: 'Neo-Soul',
+      followUpSuggestions: [
+        'Chord substitutes for C - G - Am - F',
+        'Jazz 2-5-1 progression in C',
+      ],
+      saveableRiffTitle: `${root} Neo-Soul Progression`,
+      saveableProgression: prog,
+      links: [],
+      poweredByLocalLlm: false,
+    }
+  }
+
+  if (containsAny(lower, 'jazz', '2-5-1', 'ii-v-i', '2 5 1', 'bebop')) {
+    const prog = `${noteAt(2)}m7 - ${noteAt(7)}7 - ${noteAt(0)}maj7`
+    return {
+      text: `A classic **Jazz ii–V–I** turnaround in ${root} is **${prog}** (around 108 BPM). Target the 3rds and 7ths of each chord for smooth voice-leading!`,
+      moodTag: 'Jazz 2-5-1',
+      followUpSuggestions: [
+        `Neo-soul guitar progression in ${root}`,
+        'Explain Dorian mode for guitar soloing',
+      ],
+      saveableRiffTitle: `${root} Jazz ii-V-I`,
+      saveableProgression: prog,
+      links: [],
+      poweredByLocalLlm: false,
+    }
+  }
+
+  if (containsAny(lower, 'blues', '12 bar', '12-bar', 'shuffle')) {
+    const prog = `${noteAt(0)}7 - ${noteAt(5)}7 - ${noteAt(0)}7 - ${noteAt(7)}7`
+    return {
+      text: `For a gritty **12-Bar Blues** turnaround in ${root}, lock into **${prog}** with a relaxed shuffle feel and ${root} minor pentatonic licks between chord changes.`,
+      moodTag: 'Blues Shuffle',
+      followUpSuggestions: [
+        `A minor pentatonic scale tips`,
+        `Mixolydian mode over ${root}7`,
+      ],
+      saveableRiffTitle: `${root} Blues Turnaround`,
+      saveableProgression: prog,
+      links: [],
+      poweredByLocalLlm: false,
+    }
+  }
+
+  if (containsAny(lower, 'spanish', 'flamenco', 'andalusian', 'phrygian')) {
+    const prog = `${noteAt(0)}m - ${noteAt(10)} - ${noteAt(8)} - ${noteAt(7)}7`
+    return {
+      text: `An iconic **Spanish / Andalusian** cadence in ${root}m is **${prog}**—the dominant 7th chord on the V gives that unmistakable flamenco pull back to ${root}m!`,
+      moodTag: 'Spanish Cadence',
+      followUpSuggestions: [
+        'Strumming patterns for acoustic rhythm',
+        `Minor progression in ${root}`,
+      ],
+      saveableRiffTitle: `${root}m Flamenco Cadence`,
+      saveableProgression: prog,
+      links: [],
+      poweredByLocalLlm: false,
+    }
+  }
+
+  const isMinor = containsAny(lower, 'sad', 'minor', 'lofi', 'lo-fi', 'dark', 'melancholic', 'emotional')
   if (isMinor) {
-    const prog = `${noteAt(0)}m -> ${noteAt(8)} -> ${noteAt(3)} -> ${noteAt(10)}`
+    const prog = `${noteAt(0)}m - ${noteAt(8)} - ${noteAt(3)} - ${noteAt(10)}`
     const scaleNotes = [0, 2, 3, 5, 7, 8, 10].map(noteAt).join(' - ')
     return {
-      text: `A natural minor progression in ${root} is ${prog}, built from the ${root} natural minor scale (${scaleNotes}) at around 82 BPM in 4/4.`,
+      text: `A natural minor progression in **${root}m** is **${prog}**, built from the ${root} natural minor scale (${scaleNotes}) at ~82 BPM in 4/4.`,
       moodTag: 'Minor Chords',
       followUpSuggestions: [
         `Build a major chord progression in ${root}`,
-        'Write a minor-key song with guitar chords',
-        'Design a 15-minute guitar practice routine',
+        'Chord substitutes for C - G - Am - F',
       ],
       saveableRiffTitle: `${root} Minor Groove`,
       saveableProgression: prog,
@@ -258,15 +324,14 @@ function buildDynamicMusicTheoryReply(lower: string, root: string): TunaAiReply 
     }
   }
 
-  const prog = `${noteAt(0)} -> ${noteAt(7)} -> ${noteAt(9)}m -> ${noteAt(5)}`
+  const prog = `${noteAt(0)} - ${noteAt(7)} - ${noteAt(9)}m - ${noteAt(5)}`
   const scaleNotes = [0, 2, 4, 5, 7, 9, 11].map(noteAt).join(' - ')
   return {
-    text: `A major progression in ${root} is ${prog}, built from the ${root} major scale (${scaleNotes}) at around 110 BPM in 4/4.`,
+    text: `A classic major progression in **${root}** is **${prog}**, built from the ${root} major scale (${scaleNotes}) at ~108 BPM in 4/4.`,
     moodTag: 'Major Chords',
     followUpSuggestions: [
       `Try a minor progression in ${root}`,
-      `Write a song in ${root} major`,
-      'Build a chord progression in D major',
+      'Chord substitutes for C - G - Am - F',
     ],
     saveableRiffTitle: `${root} Major Progression`,
     saveableProgression: prog,
@@ -423,31 +488,95 @@ function buildStructuredReply(prompt: string, userName: string): TunaAiReply {
     }
   }
 
-  if (containsAny(lower, 'dadgad', 'drop d', 'open g', 'open d', 'alternate tuning', 'tunings')) {
+  if (containsAny(lower, 'substitute', 'substitutes', 'substitution', 'spice up', 'replace chord')) {
     return {
-      text: 'Try Drop D (D-A-D-G-B-E) for punchy rock riffs with single-finger power chords, or DADGAD (D-A-D-G-A-D) for lush Celtic/ambient drones. Use a progressive progression like Dsus4 -> C -> G -> D in DADGAD and tune down gently using the Guitar Tuner tab!',
-      moodTag: 'Alternate Tunings',
-      saveableRiffTitle: 'Ambient Open Drone',
-      saveableProgression: 'D -> C -> G -> Dsus4',
+      text: 'Upgrade **C – G – Am – F** with colorful acoustic extensions: try **Cmaj7 – G – Am7 – Fmaj7** for dreamy warmth, or swap in **Cadd9 – G – Em7 – Fmaj7** for shimmering open top strings!',
+      moodTag: 'Chord Substitutions',
+      saveableRiffTitle: 'Lush Pop Substitutions',
+      saveableProgression: 'Cmaj7 - G - Am7 - Fmaj7',
       followUpSuggestions: [
-        'Open the Guitar Tuner presets',
-        'Design a 15-minute guitar practice routine',
-        'Write a calm song with chords',
+        'Neo-soul guitar progression in A minor',
+        'Jazz 2-5-1 progression in C',
       ],
       links: [],
       poweredByLocalLlm: false,
     }
   }
 
-  if (containsAny(lower, 'practice', 'routine', 'warm up', 'warmup', 'technique', 'finger', 'barre')) {
+  if (containsAny(lower, 'fingerstyle', 'fingerpicking', 'travis', 'pima', 'plucking')) {
     return {
-      text: `Here is a focused 15-minute studio routine for ${musicianName}:\n1) 3 min chromatic spider walk at 70 BPM (Metronome tab).\n2) 5 min clean chord switches between C -> Am -> F -> G at 85 BPM.\n3) 4 min alternate-picking A minor pentatonic scale.\n4) 3 min rhythm strumming or logging a new riff in your Vault!`,
-      moodTag: 'Practice Routine',
-      saveableRiffTitle: '15-Min Warmup Progression',
-      saveableProgression: 'C -> Am -> F -> G',
+      text: 'For flowing **fingerstyle** picking, assign thumb (**P**) to the bass root (E/A/D) and **i – m – a** to strings G–B–e. Try a **P – i – m – a – m – i** pattern at 78 BPM over **Am7 – Fmaj7 – Cmaj7 – G**!',
+      moodTag: 'Fingerstyle',
+      saveableRiffTitle: 'Fingerstyle PIMA Flow',
+      saveableProgression: 'Am7 - Fmaj7 - Cmaj7 - G',
       followUpSuggestions: [
-        'Build a minor progression in A minor',
-        'Delay time at 85 BPM',
+        '10-minute fingerstyle warmup drill',
+        'Dreamy DADGAD riff idea at 92 BPM',
+      ],
+      links: [],
+      poweredByLocalLlm: false,
+    }
+  }
+
+  if (containsAny(lower, 'barre', 'f chord', 'buzz', 'mute string')) {
+    return {
+      text: 'To nail clean **barre chords** without buzzing: 1) Roll your index finger slightly onto its bony outer edge, 2) Keep it right behind the fret wire, and 3) Pull gently from your elbow rather than squeezing hard with your thumb. Practice **F – C – Dm – G**!',
+      moodTag: 'Barre Technique',
+      saveableRiffTitle: 'Clean Barre Practice',
+      saveableProgression: 'F - C - Dm - G',
+      followUpSuggestions: [
+        '10-minute fingerstyle warmup drill',
+        'Beginner acoustic guitar recommendations',
+      ],
+      links: [],
+      poweredByLocalLlm: false,
+    }
+  }
+
+  if (containsAny(lower, 'dorian', 'mixolydian', 'lydian', 'phrygian', 'mode')) {
+    return {
+      text: containsAny(lower, 'mixolydian')
+        ? '**Mixolydian** is a major scale with a **b7** (e.g., A Mixolydian: `A B C# D E F# G`), ideal for rock/blues jams over **A7 – G – D – A**!'
+        : '**Dorian** is a natural minor scale with a bright **raised 6th** (e.g., A Dorian: `A B C D E F# G`). Try soloing in A Dorian over **Am7 – D9**!',
+      moodTag: 'Guitar Modes',
+      saveableRiffTitle: containsAny(lower, 'mixolydian')
+        ? 'Mixolydian Jam'
+        : 'A Dorian Groove',
+      saveableProgression: containsAny(lower, 'mixolydian')
+        ? 'A7 - G - D - A'
+        : 'Am7 - D9 - Am7 - D9',
+      followUpSuggestions: [
+        'Neo-soul guitar progression in A minor',
+        'Blues turnaround in A',
+      ],
+      links: [],
+      poweredByLocalLlm: false,
+    }
+  }
+
+  if (containsAny(lower, 'dadgad', 'drop d', 'open g', 'open d', 'eb standard', 'alternate tuning', 'tunings')) {
+    return {
+      text: '• **Drop D** (`D-A-D-G-B-E`): 1-finger power chords for rock.\n• **DADGAD** (`D-A-D-G-A-D`): lush Celtic/ambient drones (**Dsus4 – C – G – D**).\n• **Open G** (`D-G-D-G-B-D`): Keith Richards / slide resonance.\n• **Open D** (`D-A-D-F#-A-D`) & **Eb Standard** (`Eb-Ab-Db-Gb-Bb-Eb`). Open the **Tuner** tab presets to tune right in!',
+      moodTag: 'Alternate Tunings',
+      saveableRiffTitle: 'Ambient DADGAD Drone',
+      saveableProgression: 'Dsus4 - C - G - D',
+      followUpSuggestions: [
+        'Dreamy DADGAD riff idea at 92 BPM',
+        'Design a 15-minute guitar practice routine',
+      ],
+      links: [],
+      poweredByLocalLlm: false,
+    }
+  }
+
+  if (containsAny(lower, 'practice', 'routine', 'warm up', 'warmup', 'technique', 'spider', '15-minute', '10-minute')) {
+    return {
+      text: `Focused studio drill for ${musicianName}:\n1) **3 min:** Chromatic spider walk (1-2-3-4) at 72 BPM.\n2) **4 min:** Clean chord switches (**C – Am – F – G**) on beat 1.\n3) **3 min:** Island Groove strumming (**D - D U - U D U**) in the pocket!`,
+      moodTag: 'Practice Routine',
+      saveableRiffTitle: '10-Min Warmup Progression',
+      saveableProgression: 'C - Am - F - G',
+      followUpSuggestions: [
+        'Fingerstyle picking patterns',
         'Explore DADGAD & Drop D alternate tunings',
       ],
       links: [],

@@ -1,8 +1,6 @@
 import {
   Check,
   ChevronDown,
-  FolderPlus,
-  Play,
   RotateCcw,
   Send,
   Sparkles,
@@ -12,6 +10,7 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { InBubbleProgressionPlayer } from '../components/tuna/InBubbleProgressionPlayer'
 import { TunaBotBadge } from '../components/tuna/TunaBotBadge'
 import { StudioCard, StudioModal } from '../components/ui/StudioPrimitives'
 import { useAuth } from '../hooks/useAuth'
@@ -21,7 +20,6 @@ import { buildDefaultMusicianName } from '../services/profileService'
 import { TUNA_MODEL_TIERS, tunaAiService } from '../services/tunaAiService'
 import { vaultService } from '../services/vaultService'
 import type { TunaChatMessage, TunaModelTierId } from '../types/melodysync'
-import { playChordProgression } from '../utils/chordParser'
 
 const MODEL_META: Record<
   TunaModelTierId,
@@ -53,12 +51,11 @@ export function TunaAiPage() {
   const [modelModalOpen, setModelModalOpen] = useState(false)
   const [promptInput, setPromptInput] = useState('')
   const [isStreaming, setIsStreaming] = useState(false)
-  const [playingMessageId, setPlayingMessageId] = useState<string | null>(null)
   const [messages, setMessages] = useState<TunaChatMessage[]>(() => [
     {
       id: 'welcome-tuna',
       isUser: false,
-      text: `Hey ${userName}—ready for chord progressions, alternate tunings, or a focused practice drill.`,
+      text: `Hey ${userName}—ask me for any chord progression, strumming pattern, alternate tuning, scale, or practice drill.`,
       moodTag: 'HAPPY',
       links: [],
       suggestions: [...QUICK_PROMPTS.slice(0, 2)],
@@ -69,7 +66,6 @@ export function TunaAiPage() {
 
   const scrollEndRef = useRef<HTMLDivElement | null>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
-  const cancelAudioRef = useRef<(() => void) | null>(null)
 
   const ownerEmail =
     isGuest || !session?.email ? 'guest' : session.email.trim().toLowerCase()
@@ -78,25 +74,22 @@ export function TunaAiPage() {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages.length, isStreaming])
 
-  // Clean unmount teardown of streaming fetch & audio playback
+  // Clean unmount teardown of streaming fetch
   useEffect(() => {
     return () => {
       abortControllerRef.current?.abort()
-      cancelAudioRef.current?.()
     }
   }, [])
 
   const handleResetChat = useCallback(() => {
     abortControllerRef.current?.abort()
-    cancelAudioRef.current?.()
-    setPlayingMessageId(null)
     setIsStreaming(false)
     tunaAiService.resetConversation()
     setMessages([
       {
         id: `reset-${Date.now()}`,
         isUser: false,
-        text: `Fresh studio session ready, ${userName}. What should we work on next?`,
+        text: `Fresh studio session ready, ${userName}. What should we play next?`,
         moodTag: 'HAPPY',
         links: [],
         suggestions: [...QUICK_PROMPTS.slice(0, 2)],
@@ -206,30 +199,6 @@ export function TunaAiPage() {
     [isStreaming, promptInput, react, tier, userName],
   )
 
-  const handleTogglePlayProgression = useCallback(
-    (msgId: string, progression: string) => {
-      if (playingMessageId === msgId) {
-        cancelAudioRef.current?.()
-        cancelAudioRef.current = null
-        setPlayingMessageId(null)
-        return
-      }
-
-      cancelAudioRef.current?.()
-      setPlayingMessageId(msgId)
-      const cancelFn = playChordProgression(progression, {
-        bpm: 94,
-        referencePitchHz,
-        onComplete: () => {
-          setPlayingMessageId(null)
-          cancelAudioRef.current = null
-        },
-      })
-      cancelAudioRef.current = cancelFn
-    },
-    [playingMessageId, referencePitchHz],
-  )
-
   const handleSaveToVault = useCallback(
     async (title: string | null, progression: string) => {
       try {
@@ -267,7 +236,7 @@ export function TunaAiPage() {
         <div className="flex items-center gap-2.5">
           <TunaBotBadge mood="HAPPY" sizeClass="h-9 w-9" />
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
-            AI Coach
+            Tuna AI
           </h1>
         </div>
 
@@ -333,54 +302,18 @@ export function TunaAiPage() {
                   </span>
                 )}
 
-                {/* Playable Progression & Save to Vault Pill Bar */}
+                {/* Interactive In-Bubble Progression Player, Strumming & Live Fretboard */}
                 {!msg.isUser && msg.saveableProgression && (
-                  <div className="mt-3 pt-2.5 border-t border-glass-border flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-amber/12 border border-amber/30 px-2.5 py-1 font-mono text-xs font-bold text-amber">
-                      {msg.saveableProgression}
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleTogglePlayProgression(
-                          msg.id,
-                          msg.saveableProgression!,
-                        )
-                      }
-                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition cursor-pointer ${
-                        playingMessageId === msg.id
-                          ? 'bg-rose-500 text-white'
-                          : 'bg-text-primary text-canvas hover:brightness-110'
-                      }`}
-                    >
-                      {playingMessageId === msg.id ? (
-                        <>
-                          <Square className="h-3 w-3" />
-                          Stop
-                        </>
-                      ) : (
-                        <>
-                          <Play className="h-3 w-3" />
-                          Play
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void handleSaveToVault(
-                          msg.saveableRiffTitle,
-                          msg.saveableProgression!,
-                        )
-                      }
-                      className="inline-flex items-center gap-1 rounded-full liquid-glass-pill px-3 py-1 text-xs font-semibold text-text-primary hover:bg-surface-hover transition cursor-pointer"
-                    >
-                      <FolderPlus className="h-3 w-3 text-amber" />
-                      Save Vault
-                    </button>
-                  </div>
+                  <InBubbleProgressionPlayer
+                    progression={msg.saveableProgression}
+                    referencePitchHz={referencePitchHz}
+                    onSaveToVault={() =>
+                      void handleSaveToVault(
+                        msg.saveableRiffTitle,
+                        msg.saveableProgression!,
+                      )
+                    }
+                  />
                 )}
 
                 {/* Quick Follow-Up Suggestions */}

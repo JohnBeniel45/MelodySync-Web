@@ -32,7 +32,7 @@ const DESKTOP_NAV_ITEMS: NavItem[] = [
   { to: '/tuner', label: 'Tuner', shortLabel: 'Tuner', icon: SlidersHorizontal },
   { to: '/chords', label: 'Chords', shortLabel: 'Chords', icon: Grid2x2 },
   { to: '/metronome', label: 'Metronome', shortLabel: 'Tempo', icon: Gauge },
-  { to: '/aicoach', label: 'AI Coach', shortLabel: 'Coach', icon: Sparkles },
+  { to: '/aicoach', label: 'Tuna AI', shortLabel: 'Tuna AI', icon: Sparkles },
   { to: '/profile', label: 'Profile', shortLabel: 'Profile', icon: User },
   { to: '/vault', label: 'Riff Vault', shortLabel: 'Vault', icon: FolderHeart },
 ]
@@ -41,7 +41,7 @@ const MOBILE_DOCK_ITEMS: NavItem[] = [
   { to: '/tuner', label: 'Tuner', shortLabel: 'Tuner', icon: SlidersHorizontal },
   { to: '/chords', label: 'Chords', shortLabel: 'Chords', icon: Grid2x2 },
   { to: '/metronome', label: 'Metronome', shortLabel: 'Tempo', icon: Gauge },
-  { to: '/aicoach', label: 'AI Coach', shortLabel: 'Coach', icon: Sparkles },
+  { to: '/aicoach', label: 'Tuna AI', shortLabel: 'Tuna AI', icon: Sparkles },
   { to: '/vault', label: 'Riff Vault', shortLabel: 'Vault', icon: FolderHeart },
 ]
 

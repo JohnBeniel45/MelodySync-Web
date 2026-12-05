@@ -1,35 +1,25 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  AudioWaveform,
+  ArrowLeft,
+  ArrowRight,
   Eye,
   EyeOff,
-  FolderKanban,
-  Gauge,
-  KeyRound,
   Loader2,
   Lock,
   Mail,
-  Sparkles,
   User as UserIcon,
-  Volume2,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { playGuitarStringTone, strumChord } from '../audio/chordSynth'
 import { CosmicUniverseCanvas } from '../components/canvas/CosmicUniverseCanvas'
 import { ScenicThemeToggle } from '../components/ui/ScenicThemeToggle'
-import { StudioButton } from '../components/ui/StudioPrimitives'
 import { useAuth } from '../hooks/useAuth'
+import { useTheme } from '../hooks/useTheme'
 import { MOTION_SPRINGS } from '../utils/designTokens'
-
-const PREVIEW_CHORDS = [
-  { label: 'C Major', short: 'C', frets: [-1, 3, 2, 0, 1, 0] },
-  { label: 'A Minor', short: 'Am', frets: [-1, 0, 2, 2, 1, 0] },
-  { label: 'G Major', short: 'G', frets: [3, 2, 0, 0, 0, 3] },
-] as const
 
 export function AuthPage() {
   const navigate = useNavigate()
+  const { isDark } = useTheme()
   const {
     isAuthenticated,
     isLoading: isAuthBooting,
@@ -47,35 +37,30 @@ export function AuthPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [resetSent, setResetSent] = useState(false)
-  const [activeAudioPreview, setActiveAudioPreview] = useState<string | null>(null)
-  const cancelStrumRef = useRef<(() => void) | null>(null)
 
-  useEffect(() => {
-    return () => {
-      cancelStrumRef.current?.()
-    }
-  }, [])
+  const cardRef = useRef<HTMLDivElement | null>(null)
+  const [sheen, setSheen] = useState({ x: 50, y: 20, active: false })
 
   if (!isAuthBooting && isAuthenticated) {
     return <Navigate to="/tuner" replace />
   }
 
-  const handlePreviewChord = async (chord: (typeof PREVIEW_CHORDS)[number]) => {
-    cancelStrumRef.current?.()
-    setActiveAudioPreview(chord.short)
-    cancelStrumRef.current = await strumChord([...chord.frets], 1, {
-      strumDelayMs: 42,
-      onComplete: () => setActiveAudioPreview(null),
-    })
+  const handleCardPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = cardRef.current?.getBoundingClientRect()
+    if (!rect || rect.width <= 0 || rect.height <= 0) return
+    const xPct = Math.round(((e.clientX - rect.left) / rect.width) * 100)
+    const yPct = Math.round(((e.clientY - rect.top) / rect.height) * 100)
+    setSheen({ x: xPct, y: yPct, active: true })
   }
 
-  const handlePreviewTunerTone = async () => {
-    cancelStrumRef.current?.()
-    setActiveAudioPreview('E2')
-    await playGuitarStringTone(82.41, 1.35)
-    window.setTimeout(() => {
-      setActiveAudioPreview((cur) => (cur === 'E2' ? null : cur))
-    }, 1100)
+  const handleCardPointerLeave = () => {
+    setSheen((prev) => ({ ...prev, active: false }))
+  }
+
+  const handleSwitchMode = (nextMode: 'signin' | 'signup' | 'reset') => {
+    setMode(nextMode)
+    setErrorMessage(null)
+    setResetSent(false)
   }
 
   const handleSubmit = async (e: FormEvent) => {
@@ -99,14 +84,20 @@ export function AuthPage() {
         await sendPasswordReset(cleanEmail)
         setResetSent(true)
       } catch (err) {
-        setErrorMessage(err instanceof Error ? err.message : 'Unable to send reset email.')
+        setErrorMessage(
+          err instanceof Error ? err.message : 'Unable to send reset email.',
+        )
       } finally {
         setIsSubmitting(false)
       }
       return
     }
 
-    if (mode === 'signup' && displayName.trim().length > 0 && displayName.trim().length < 2) {
+    if (
+      mode === 'signup' &&
+      displayName.trim().length > 0 &&
+      displayName.trim().length < 2
+    ) {
       setErrorMessage('Display name must be at least 2 characters.')
       return
     }
@@ -129,7 +120,9 @@ export function AuthPage() {
       }
       navigate('/tuner', { replace: true })
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Authentication failed.')
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Authentication failed.',
+      )
     } finally {
       setIsSubmitting(false)
     }
@@ -140,223 +133,169 @@ export function AuthPage() {
     navigate('/tuner', { replace: true })
   }
 
-  return (
-    <div className="relative min-h-screen bg-canvas text-text-primary flex flex-col justify-between overflow-x-hidden">
-      <CosmicUniverseCanvas />
+  const headingText =
+    mode === 'signup'
+      ? 'Create Account'
+      : mode === 'reset'
+        ? 'Reset Password'
+        : 'Welcome Back'
 
-      {/* Top Bar */}
-      <header className="relative z-10 mx-auto w-full max-w-6xl px-5 pt-5 flex items-center justify-between">
-        <div className="inline-flex items-center gap-2.5 rounded-full studio-card-elevated px-3.5 py-1.5 backdrop-blur-md">
-          <img src="/tuna_bot.png" alt="MelodySync" className="h-5 w-5 object-contain" />
-          <span className="text-xs font-bold tracking-tight text-text-primary">
-            MelodySync Studio
+  return (
+    <div
+      className={`relative min-h-[100dvh] flex flex-col justify-between overflow-x-hidden transition-colors duration-500 ${
+        isDark ? 'bg-[#0B0D12] text-[#F4F1EA]' : 'bg-[#F8F6F1] text-[#14171F]'
+      }`}
+    >
+      {/* 70%-Transparent Interactive Guitar & Music Canvas */}
+      <CosmicUniverseCanvas interactive />
+
+      {/* Minimal Top Bar: Brand Mark + Scenic Light/Dark Toggle */}
+      <header className="relative z-10 mx-auto w-full max-w-5xl px-5 pt-4 sm:pt-5 flex items-center justify-between">
+        <div className="inline-flex items-center gap-2 rounded-full liquid-glass-pill px-3.5 py-1.5">
+          <img
+            src="/tuna_bot.png"
+            alt="MelodySync"
+            className="h-5 w-5 object-contain"
+          />
+          <span className="font-display text-xs font-bold tracking-tight">
+            MelodySync
           </span>
-          <span className="h-1.5 w-1.5 rounded-full bg-live" />
         </div>
 
         <ScenicThemeToggle compact />
       </header>
 
-      {/* Main Responsive Showcase + Auth Grid */}
-      <main className="relative z-10 mx-auto w-full max-w-6xl flex-1 flex items-center px-5 py-8">
-        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          {/* Desktop Studio Showcase (compact summary on mobile, rich column on lg+) */}
-          <motion.section
-            initial={{ opacity: 0, x: -18 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={MOTION_SPRINGS.studioCard}
-            className="lg:col-span-6 space-y-6 text-center lg:text-left"
-          >
-            <div className="inline-flex items-center gap-2 rounded-full bg-amber-soft border border-amber/35 px-3.5 py-1 text-[11px] font-bold tracking-wider uppercase text-amber">
-              <Sparkles className="h-3.5 w-3.5" />
-              Tune • Groove • Create
-            </div>
+      {/* Centered Single Liquid Glass Auth Card (Zero-Scroll) */}
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-4">
+        <div className="relative w-full max-w-[420px]">
+          {/* Soft Ambient Rim Aurora Behind Card */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-4 rounded-[40px] blur-2xl opacity-75"
+            style={{
+              background: isDark
+                ? 'radial-gradient(circle at 25% 20%, rgba(99, 125, 255, 0.16), transparent 55%), radial-gradient(circle at 80% 85%, rgba(229, 154, 60, 0.16), transparent 55%)'
+                : 'radial-gradient(circle at 25% 20%, rgba(217, 119, 6, 0.15), transparent 55%), radial-gradient(circle at 80% 85%, rgba(56, 189, 248, 0.18), transparent 55%)',
+            }}
+          />
 
-            <div className="space-y-3">
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-text-primary leading-[1.08]">
-                Your Analog-Grade Guitar Studio,{' '}
-                <span className="text-amber">Synced Everywhere.</span>
-              </h1>
-              <p className="text-sm sm:text-base text-text-secondary max-w-xl mx-auto lg:mx-0 leading-relaxed">
-                Zero-lag Web Audio YIN tuner, interactive chord voicings, drift-free
-                metronome, cloud riff vault, and Tuna AI—synced live with MelodySync Android.
-              </p>
-            </div>
-
-            {/* Interactive Audio Preview Badges (Desktop + Tablet) */}
-            <div className="hidden sm:block space-y-3">
-              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5">
-                <motion.button
-                  type="button"
-                  whileHover={{ scale: 1.03 }}
-                  whileTap={{ scale: 0.94 }}
-                  transition={MOTION_SPRINGS.bouncyTap}
-                  onClick={() => void handlePreviewTunerTone()}
-                  className={`inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-semibold border cursor-pointer transition-colors ${
-                    activeAudioPreview === 'E2'
-                      ? 'bg-live/15 border-live text-live'
-                      : 'studio-card-elevated text-text-primary hover:border-amber/50'
-                  }`}
-                >
-                  <AudioWaveform className="h-3.5 w-3.5 text-live" />
-                  <span>E2 • 82.4 Hz</span>
-                  <span className="font-mono text-[10px] opacity-80">±0.0c</span>
-                </motion.button>
-
-                {PREVIEW_CHORDS.map((chord) => {
-                  const playing = activeAudioPreview === chord.short
-                  return (
-                    <motion.button
-                      key={chord.short}
-                      type="button"
-                      whileHover={{ scale: 1.03 }}
-                      whileTap={{ scale: 0.94 }}
-                      transition={MOTION_SPRINGS.bouncyTap}
-                      onClick={() => void handlePreviewChord(chord)}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold border cursor-pointer transition-colors ${
-                        playing
-                          ? 'bg-amber text-[#1A1000] border-amber'
-                          : 'studio-card-elevated text-text-primary hover:border-amber/50'
-                      }`}
-                    >
-                      <Volume2 className={`h-3.5 w-3.5 ${playing ? 'text-[#1A1000]' : 'text-amber'}`} />
-                      <span>Strum {chord.short}</span>
-                    </motion.button>
-                  )
-                })}
-              </div>
-
-              <div className="grid grid-cols-3 gap-3 max-w-lg mx-auto lg:mx-0 pt-2">
-                <div className="rounded-2xl studio-card p-3 flex items-center gap-2.5">
-                  <Gauge className="h-4 w-4 text-amber shrink-0" />
-                  <div className="text-left">
-                    <p className="text-xs font-bold text-text-primary">40–240 BPM</p>
-                    <p className="text-[10px] text-text-muted">Lookahead Clock</p>
-                  </div>
-                </div>
-                <div className="rounded-2xl studio-card p-3 flex items-center gap-2.5">
-                  <FolderKanban className="h-4 w-4 text-live shrink-0" />
-                  <div className="text-left">
-                    <p className="text-xs font-bold text-text-primary">Riff Vault</p>
-                    <p className="text-[10px] text-text-muted">Live Firestore</p>
-                  </div>
-                </div>
-                <div className="rounded-2xl studio-card p-3 flex items-center gap-2.5">
-                  <Sparkles className="h-4 w-4 text-amber shrink-0" />
-                  <div className="text-left">
-                    <p className="text-xs font-bold text-text-primary">Tuna AI</p>
-                    <p className="text-[10px] text-text-muted">Coach &amp; Chords</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </motion.section>
-
-          {/* Auth Card Column */}
-          <motion.section
-            initial={{ opacity: 0, y: 18, scale: 0.97 }}
+          <motion.div
+            ref={cardRef}
+            onPointerMove={handleCardPointerMove}
+            onPointerLeave={handleCardPointerLeave}
+            initial={{ opacity: 0, y: 20, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={MOTION_SPRINGS.studioCard}
-            className="lg:col-span-6 flex flex-col items-center"
+            transition={{ type: 'spring', stiffness: 140, damping: 20 }}
+            className="auth-liquid-glass rounded-[30px] p-6 sm:p-7 overflow-hidden"
           >
-            <div className="w-full max-w-[440px] rounded-[28px] studio-card backdrop-blur-2xl p-6 sm:p-7 shadow-2xl gpu-layer">
-              {/* Floating Tuna Bot Header */}
-              <div className="flex flex-col items-center text-center">
-                <motion.div
-                  animate={{ y: [-4, 4, -4], rotate: [-2, 2, -2] }}
-                  transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
-                  className="h-[72px] w-[72px] rounded-full studio-card-elevated border border-amber/40 p-2.5 flex items-center justify-center shadow-lg gpu-layer"
-                >
-                  <img
-                    src="/tuna_bot.png"
-                    alt="Tuna Bot"
-                    className="h-full w-full object-contain"
-                  />
-                </motion.div>
+            {/* Cursor-Reactive Specular Sheen */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+              style={{
+                opacity: sheen.active ? 1 : 0,
+                background: isDark
+                  ? `radial-gradient(280px circle at ${sheen.x}% ${sheen.y}%, rgba(255, 248, 235, 0.08), transparent 70%)`
+                  : `radial-gradient(280px circle at ${sheen.x}% ${sheen.y}%, rgba(255, 255, 255, 0.55), transparent 70%)`,
+              }}
+            />
 
-                <h2 className="mt-3.5 text-[22px] font-bold tracking-tight text-text-primary">
-                  {mode === 'signup'
-                    ? 'Create Your Studio Account'
-                    : mode === 'reset'
-                      ? 'Reset Password'
-                      : 'Welcome Back'}
-                </h2>
-                <p className="mt-1 text-xs text-text-secondary">
-                  {mode === 'signup'
-                    ? 'Sync your riffs, practice streaks & pitch calibration'
-                    : mode === 'reset'
-                      ? 'Enter your email to receive a Firebase reset link'
-                      : 'Sign in to access your tuner, chords & cloud riff vault'}
-                </p>
-              </div>
+            <div className="relative z-10 space-y-5">
+              {/* Borderless 68px Floating/Waving Tuna Bot + Clean Headline */}
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.06, duration: 0.35 }}
+                className="flex flex-col items-center text-center"
+              >
+                <motion.img
+                  src="/tuna_bot.png"
+                  alt="Tuna Bot"
+                  animate={{
+                    y: [0, -5, 0],
+                    rotate: [-3, 4, -3],
+                  }}
+                  transition={{
+                    y: { duration: 3.4, repeat: Infinity, ease: 'easeInOut' },
+                    rotate: { duration: 4.2, repeat: Infinity, ease: 'easeInOut' },
+                  }}
+                  className="h-[68px] w-[68px] object-contain select-none drop-shadow-[0_12px_24px_rgba(229,154,60,0.36)]"
+                />
 
-              {/* Framer Motion layoutId Sliding Tabs */}
-              {mode !== 'reset' && (
-                <div className="mt-5 grid grid-cols-2 rounded-2xl bg-surface-elevated p-1 border border-rim">
-                  {(
-                    [
-                      ['signin', 'Sign In'],
-                      ['signup', 'Create Account'],
-                    ] as const
-                  ).map(([tabKey, label]) => {
-                    const selected = mode === tabKey
+                <h1 className="mt-2 font-display text-2xl font-extrabold tracking-tight">
+                  {headingText}
+                </h1>
+              </motion.div>
+
+              {/* Spring-Animated Sign In / Create Account Switcher */}
+              {mode !== 'reset' ? (
+                <div className="relative grid grid-cols-2 rounded-2xl liquid-glass-pill p-1">
+                  {(['signin', 'signup'] as const).map((tab) => {
+                    const active = mode === tab
                     return (
                       <button
-                        key={tabKey}
+                        key={tab}
                         type="button"
-                        onClick={() => {
-                          setMode(tabKey)
-                          setErrorMessage(null)
-                          setResetSent(false)
-                        }}
-                        className={`relative rounded-xl py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                          selected ? 'text-cta-text' : 'text-text-secondary hover:text-text-primary'
+                        onClick={() => handleSwitchMode(tab)}
+                        className={`relative rounded-xl py-2 text-xs font-bold transition-colors cursor-pointer ${
+                          active
+                            ? isDark
+                              ? 'text-[#0B0D12]'
+                              : 'text-white'
+                            : 'text-text-secondary hover:text-text-primary'
                         }`}
                       >
-                        {selected && (
+                        {active && (
                           <motion.span
-                            layoutId="authTabIndicator"
+                            layoutId="auth-mode-capsule"
                             transition={MOTION_SPRINGS.liquidDock}
-                            className="absolute inset-0 rounded-xl bg-cta-bg shadow-sm"
+                            className={`absolute inset-0 rounded-xl shadow-sm ${
+                              isDark ? 'bg-[#E59A3C]' : 'bg-[#14171F]'
+                            }`}
                           />
                         )}
-                        <span className="relative z-10">{label}</span>
+                        <span className="relative z-10">
+                          {tab === 'signin' ? 'Sign In' : 'Create Account'}
+                        </span>
                       </button>
                     )
                   })}
                 </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleSwitchMode('signin')}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber hover:underline cursor-pointer"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Back to Sign In
+                </button>
               )}
 
-              <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-3.5">
+              {/* Form Fields */}
+              <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
                 <AnimatePresence initial={false}>
                   {mode === 'signup' && (
                     <motion.div
                       key="display-name-field"
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.2 }}
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.22 }}
                       className="overflow-hidden"
                     >
-                      <label
-                        className="block text-xs font-medium text-text-secondary mb-1.5"
-                        htmlFor="auth-display-name"
-                      >
+                      <label className="block text-[11px] font-semibold text-text-secondary mb-1">
                         Display Name
                       </label>
                       <div className="relative">
                         <UserIcon className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-text-muted" />
                         <input
-                          id="auth-display-name"
                           type="text"
-                          autoComplete="name"
                           value={displayName}
-                          onChange={(e) => {
-                            setDisplayName(e.target.value)
-                            setErrorMessage(null)
-                          }}
-                          placeholder="e.g. Alex Rivera"
-                          className="w-full rounded-[14px] border border-rim bg-surface-elevated pl-10 pr-3.5 py-2.5 text-sm text-text-primary placeholder:text-text-muted outline-none focus:border-amber transition-colors"
+                          onChange={(e) => setDisplayName(e.target.value)}
+                          placeholder="Your musician name"
+                          autoComplete="name"
+                          className="w-full rounded-2xl border border-rim bg-surface/55 pl-10 pr-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted outline-none transition focus:border-amber focus:ring-2 focus:ring-amber/25"
                         />
                       </div>
                     </motion.div>
@@ -364,153 +303,133 @@ export function AuthPage() {
                 </AnimatePresence>
 
                 <div>
-                  <label
-                    className="block text-xs font-medium text-text-secondary mb-1.5"
-                    htmlFor="auth-email"
-                  >
+                  <label className="block text-[11px] font-semibold text-text-secondary mb-1">
                     Email
                   </label>
                   <div className="relative">
                     <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-text-muted" />
                     <input
-                      id="auth-email"
                       type="email"
-                      autoComplete="email"
                       value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value)
-                        setErrorMessage(null)
-                      }}
+                      onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@example.com"
-                      className="w-full rounded-[14px] border border-rim bg-surface-elevated pl-10 pr-3.5 py-2.5 text-sm text-text-primary placeholder:text-text-muted outline-none focus:border-amber transition-colors"
+                      autoComplete="email"
+                      className="w-full rounded-2xl border border-rim bg-surface/55 pl-10 pr-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted outline-none transition focus:border-amber focus:ring-2 focus:ring-amber/25"
                     />
                   </div>
                 </div>
 
-                {mode !== 'reset' && (
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label
-                        className="block text-xs font-medium text-text-secondary"
-                        htmlFor="auth-password"
-                      >
-                        Password
-                      </label>
-                      {mode === 'signin' && (
+                <AnimatePresence initial={false}>
+                  {mode !== 'reset' && (
+                    <motion.div
+                      key="password-field"
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.22 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[11px] font-semibold text-text-secondary">
+                          Password
+                        </label>
                         <button
                           type="button"
-                          onClick={() => {
-                            setMode('reset')
-                            setErrorMessage(null)
-                            setResetSent(false)
-                          }}
-                          className="text-xs font-medium text-amber hover:underline cursor-pointer"
+                          onClick={() => handleSwitchMode('reset')}
+                          className="text-[11px] font-semibold text-amber hover:underline cursor-pointer"
                         >
                           Forgot Password?
                         </button>
-                      )}
-                    </div>
-                    <div className="relative">
-                      <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-text-muted" />
-                      <input
-                        id="auth-password"
-                        type={showPassword ? 'text' : 'password'}
-                        autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                        value={password}
-                        onChange={(e) => {
-                          setPassword(e.target.value)
-                          setErrorMessage(null)
-                        }}
-                        placeholder="At least 6 characters"
-                        className="w-full rounded-[14px] border border-rim bg-surface-elevated pl-10 pr-10 py-2.5 text-sm text-text-primary placeholder:text-text-muted outline-none focus:border-amber transition-colors"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((prev) => !prev)}
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary cursor-pointer"
-                      >
-                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <AnimatePresence mode="wait">
-                  {errorMessage && (
-                    <motion.p
-                      key="auth-error"
-                      initial={{ opacity: 0, y: -4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0 }}
-                      className="rounded-xl bg-error/10 border border-error/25 px-3 py-2 text-xs font-medium text-center text-error"
-                    >
-                      {errorMessage}
-                    </motion.p>
-                  )}
-                  {resetSent && (
-                    <motion.p
-                      key="reset-sent"
-                      initial={{ opacity: 0, y: -4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0 }}
-                      className="rounded-xl bg-live/10 border border-live/25 px-3 py-2 text-xs font-medium text-center text-live"
-                    >
-                      Reset email dispatched! Check your inbox and spam folder.
-                    </motion.p>
+                      </div>
+                      <div className="relative">
+                        <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-text-muted" />
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="At least 6 characters"
+                          autoComplete={
+                            mode === 'signup' ? 'new-password' : 'current-password'
+                          }
+                          className="w-full rounded-2xl border border-rim bg-surface/55 pl-10 pr-10 py-2.5 text-sm text-text-primary placeholder:text-text-muted outline-none transition focus:border-amber focus:ring-2 focus:ring-amber/25"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          aria-label={
+                            showPassword ? 'Hide password' : 'Show password'
+                          }
+                          className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-text-muted hover:text-text-primary cursor-pointer"
+                        >
+                          {showPassword ? (
+                            <EyeOff className="h-4 w-4" />
+                          ) : (
+                            <Eye className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
+                    </motion.div>
                   )}
                 </AnimatePresence>
 
-                <StudioButton
+                {errorMessage && (
+                  <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-500">
+                    {errorMessage}
+                  </p>
+                )}
+
+                {resetSent && (
+                  <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-500">
+                    Password reset link sent to {email.trim()}.
+                  </p>
+                )}
+
+                <motion.button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full !rounded-[14px] !py-3 mt-1"
+                  whileHover={{ scale: 1.015 }}
+                  whileTap={{ scale: 0.975 }}
+                  transition={MOTION_SPRINGS.bouncyTap}
+                  className={`w-full inline-flex items-center justify-center gap-2 rounded-2xl py-2.5 text-sm font-bold shadow-md transition cursor-pointer disabled:opacity-60 ${
+                    isDark
+                      ? 'bg-[#E59A3C] text-[#0B0D12] hover:brightness-105'
+                      : 'bg-[#14171F] text-white hover:brightness-110'
+                  }`}
                 >
                   {isSubmitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : mode === 'signup' ? (
-                    'Create Account & Sync'
-                  ) : mode === 'reset' ? (
-                    <>
-                      <KeyRound className="h-4 w-4" />
-                      Send Password Reset Link
-                    </>
                   ) : (
-                    'Sign In to Studio'
+                    <>
+                      <span>
+                        {mode === 'signup'
+                          ? 'Create Account'
+                          : mode === 'reset'
+                            ? 'Send Reset Link'
+                            : 'Sign In'}
+                      </span>
+                      <ArrowRight className="h-4 w-4" />
+                    </>
                   )}
-                </StudioButton>
-
-                {mode === 'reset' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('signin')
-                      setErrorMessage(null)
-                    }}
-                    className="w-full text-center text-xs font-semibold text-text-secondary hover:text-text-primary py-1 cursor-pointer"
-                  >
-                    ← Back to Sign In
-                  </button>
-                )}
+                </motion.button>
               </form>
-            </div>
 
-            {/* Prominent Offline Guest Studio CTA */}
-            <StudioButton
-              variant="secondary"
-              disabled={isSubmitting}
-              onClick={handleGuestMode}
-              className="mt-4 w-full max-w-[440px] !rounded-2xl !py-3"
-            >
-              Continue as Guest (Offline Studio)
-            </StudioButton>
-          </motion.section>
+              {/* Continue as Guest Pill */}
+              <motion.button
+                type="button"
+                onClick={handleGuestMode}
+                whileHover={{ scale: 1.015 }}
+                whileTap={{ scale: 0.975 }}
+                transition={MOTION_SPRINGS.bouncyTap}
+                className="w-full rounded-2xl py-2.5 text-xs font-bold liquid-glass-pill text-text-secondary hover:text-text-primary transition cursor-pointer"
+              >
+                Continue as Guest
+              </motion.button>
+            </div>
+          </motion.div>
         </div>
       </main>
 
-      <footer className="relative z-10 pb-4 text-center text-[11px] text-text-muted">
-        MelodySync Studio Web • Shared Firebase Backend (melodysync-d20aa)
-      </footer>
+      <div className="h-2 shrink-0" aria-hidden="true" />
     </div>
   )
 }
