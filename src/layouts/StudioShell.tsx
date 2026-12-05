@@ -72,7 +72,7 @@ export function StudioShell() {
 
   return (
     <div
-      className={`relative min-h-[100dvh] w-full bg-canvas text-text-primary flex flex-col md:flex-row selection:bg-amber/25 ${
+      className={`relative min-h-[100dvh] w-full overflow-x-hidden bg-canvas text-text-primary flex flex-col md:flex-row selection:bg-amber/25 ${
         isDark ? 'dark' : ''
       }`}
     >
@@ -217,7 +217,7 @@ export function StudioShell() {
       </header>
 
       {/* Main Content Stage */}
-      <main className="relative z-10 flex-1 min-w-0 px-3 sm:px-5 lg:px-6 pt-3 pb-24 md:py-4 md:h-[100dvh] md:overflow-y-auto">
+      <main className="relative z-10 flex-1 min-w-0 px-3 sm:px-5 lg:px-6 pt-3 pb-28 lg:pb-6 md:py-4 md:h-[100dvh] md:overflow-y-auto">
         <div className="mx-auto w-full max-w-6xl">
           <AnimatePresence mode="wait">
             <motion.div
@@ -236,7 +236,7 @@ export function StudioShell() {
       {/* Mobile Liquid Glass Floating Dock */}
       <nav
         aria-label="Mobile studio dock"
-        className="md:hidden fixed bottom-3 inset-x-3 z-40"
+        className="md:hidden fixed bottom-0 inset-x-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] z-40"
       >
         <div className="mx-auto max-w-md flex items-center justify-between gap-1 rounded-[26px] studio-dock-glass p-1.5">
           {MOBILE_DOCK_ITEMS.map((item) => {

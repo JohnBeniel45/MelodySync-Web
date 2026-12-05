@@ -146,8 +146,10 @@ export function StrummingCoach({
       {/* Animated Subdivision Beat Strip + 60fps Wrist/Pick Guide */}
       <div className="flex items-center gap-2.5">
         <div
-          className={`flex-1 grid gap-1 ${
-            selectedPattern.steps.length === 6 ? 'grid-cols-6' : 'grid-cols-8'
+          className={`flex-1 grid gap-1.5 sm:gap-1 ${
+            selectedPattern.steps.length === 6
+              ? 'grid-cols-3 sm:grid-cols-6'
+              : 'grid-cols-4 sm:grid-cols-8'
           }`}
         >
           {selectedPattern.steps.map((step, idx) => {

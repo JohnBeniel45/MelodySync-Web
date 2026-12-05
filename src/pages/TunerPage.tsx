@@ -472,7 +472,7 @@ export function TunerPage() {
             <span className="block text-xs font-bold uppercase tracking-wider text-text-muted">
               String Reference Pegs
             </span>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {activePreset.strings.map((str, idx) => {
                 const isSelected = selectedStringIdx === idx
                 const scaledHz = scaleFrequencyForA4(

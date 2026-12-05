@@ -109,10 +109,19 @@ export interface TunaActionLink {
   url: string
 }
 
+export interface TunaProductBuyLink {
+  name: string
+  amazonUrl: string
+  flipkartUrl: string
+  officialLabel: string
+  officialUrl: string
+}
+
 export interface TunaAiReply {
   text: string
   moodTag: string
   links: TunaActionLink[]
+  products?: TunaProductBuyLink[]
   followUpSuggestions: string[]
   saveableRiffTitle: string | null
   saveableProgression: string | null
@@ -125,6 +134,7 @@ export interface TunaChatMessage {
   text: string
   moodTag: string
   links: TunaActionLink[]
+  products?: TunaProductBuyLink[]
   suggestions: string[]
   saveableRiffTitle: string | null
   saveableProgression: string | null

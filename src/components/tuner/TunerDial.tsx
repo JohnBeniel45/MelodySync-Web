@@ -367,7 +367,7 @@ export function TunerDial({
       </div>
 
       {/* Single-Origin 60fps Canvas Gauge */}
-      <div className="relative w-full max-w-[340px] flex justify-center">
+      <div className="relative w-full max-w-[320px] mx-auto flex justify-center">
         <canvas
           ref={canvasRef}
           style={{ width: `${CANVAS_W}px`, height: `${CANVAS_H}px` }}

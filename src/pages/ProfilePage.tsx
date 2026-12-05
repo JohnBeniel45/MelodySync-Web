@@ -413,7 +413,7 @@ export function ProfilePage() {
             maxLength={40}
             autoFocus
             placeholder="Your stage or studio name"
-            className="w-full rounded-2xl border border-glass-border bg-surface px-4 py-2.5 text-sm text-text-primary outline-none focus:border-amber"
+            className="w-full rounded-2xl border border-glass-border bg-surface px-4 py-2.5 text-base sm:text-sm text-text-primary outline-none focus:border-amber"
           />
 
           <div className="flex justify-end gap-2">

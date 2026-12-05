@@ -241,7 +241,7 @@ export function VaultPage() {
             })}
           </div>
 
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-text-muted" />
             <input
               type="text"
@@ -249,7 +249,7 @@ export function VaultPage() {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search title, key, chord..."
               aria-label="Filter saved riffs"
-              className="w-40 sm:w-52 rounded-full liquid-glass-pill pl-8 pr-3 py-1.5 text-xs text-text-primary placeholder:text-text-muted outline-none focus:border-amber"
+              className="w-full sm:w-52 rounded-full liquid-glass-pill pl-8 pr-3 py-2 sm:py-1.5 text-base sm:text-xs text-text-primary placeholder:text-text-muted outline-none focus:border-amber"
             />
           </div>
 
@@ -403,7 +403,7 @@ export function VaultPage() {
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
                 placeholder="Midnight Acoustic Hook"
                 required
-                className="w-full rounded-2xl border border-glass-border bg-surface px-3.5 py-2 text-sm text-text-primary outline-none focus:border-amber"
+                className="w-full rounded-2xl border border-glass-border bg-surface px-3.5 py-2 text-base sm:text-sm text-text-primary outline-none focus:border-amber"
               />
             </div>
 
@@ -419,7 +419,7 @@ export function VaultPage() {
                 }
                 placeholder="Em7 - G - D - A7sus4"
                 required
-                className="w-full rounded-2xl border border-glass-border bg-surface px-3.5 py-2 font-mono text-sm text-text-primary outline-none focus:border-amber"
+                className="w-full rounded-2xl border border-glass-border bg-surface px-3.5 py-2 font-mono text-base sm:text-sm text-text-primary outline-none focus:border-amber"
               />
             </div>
 

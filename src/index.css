@@ -96,6 +96,7 @@
   body,
   #root {
     min-height: 100%;
+    overflow-x: hidden;
     font-family: var(--font-sans);
     background-color: var(--ms-canvas);
     color: var(--ms-text-primary);

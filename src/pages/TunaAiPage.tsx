@@ -1,8 +1,10 @@
 import {
   Check,
   ChevronDown,
+  ExternalLink,
   RotateCcw,
   Send,
+  ShoppingBag,
   Sparkles,
   Square,
   Wifi,
@@ -36,6 +38,20 @@ const QUICK_PROMPTS = [
   '10-minute fingerstyle warmup drill',
   'Chord substitutes for C - G - Am - F',
 ] as const
+
+function renderRichText(text: string) {
+  const segments = text.split(/(\*\*[^*]+\*\*)/g)
+  return segments.map((seg, idx) => {
+    if (seg.startsWith('**') && seg.endsWith('**') && seg.length > 4) {
+      return (
+        <strong key={idx} className="font-bold text-text-primary">
+          {seg.slice(2, -2)}
+        </strong>
+      )
+    }
+    return <span key={idx}>{seg}</span>
+  })
+}
 
 export function TunaAiPage() {
   const { profile, session, isGuest } = useAuth()
@@ -150,6 +166,7 @@ export function TunaAiPage() {
                       text: partial.text,
                       moodTag: partial.moodTag,
                       links: partial.links,
+                      products: partial.products,
                       suggestions: partial.followUpSuggestions,
                       saveableRiffTitle: partial.saveableRiffTitle,
                       saveableProgression: partial.saveableProgression,
@@ -169,6 +186,7 @@ export function TunaAiPage() {
                   text: finalReply.text,
                   moodTag: finalReply.moodTag,
                   links: finalReply.links,
+                  products: finalReply.products,
                   suggestions: finalReply.followUpSuggestions,
                   saveableRiffTitle: finalReply.saveableRiffTitle,
                   saveableProgression: finalReply.saveableProgression,
@@ -230,7 +248,7 @@ export function TunaAiPage() {
   const activeModel = MODEL_META[tier]
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-9.2rem)] md:h-[calc(100dvh-2.25rem)] gap-3">
+    <div className="flex flex-col min-h-[calc(100dvh-11rem)] md:h-[calc(100dvh-2.25rem)] gap-3">
       {/* Compact Header with Model Badge Pill ONLY (no verbose paragraphs) */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 shrink-0">
         <div className="flex items-center gap-2.5">
@@ -294,12 +312,58 @@ export function TunaAiPage() {
                 }`}
               >
                 {msg.text ? (
-                  <p className="whitespace-pre-wrap">{msg.text}</p>
+                  <p className="whitespace-pre-wrap">{renderRichText(msg.text)}</p>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
                     <Sparkles className="h-3.5 w-3.5 animate-pulse text-amber" />
                     Composing...
                   </span>
+                )}
+
+                {/* Clickable Amazon / Flipkart / Official Store Buy Buttons */}
+                {!msg.isUser && msg.products && msg.products.length > 0 && (
+                  <div className="mt-3 pt-2.5 border-t border-glass-border space-y-2">
+                    {msg.products.map((prod) => (
+                      <div
+                        key={prod.name}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface/55 border border-glass-border px-3 py-2"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-text-primary">
+                          <ShoppingBag className="h-3.5 w-3.5 text-amber" />
+                          {prod.name}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <a
+                            href={prod.amazonUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-full liquid-glass-pill px-2.5 py-1 text-[11px] font-semibold text-amber hover:bg-amber/15 transition"
+                          >
+                            Amazon
+                            <ExternalLink className="h-2.5 w-2.5" />
+                          </a>
+                          <a
+                            href={prod.flipkartUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-full liquid-glass-pill px-2.5 py-1 text-[11px] font-semibold text-sky-500 hover:bg-sky-500/15 transition"
+                          >
+                            Flipkart
+                            <ExternalLink className="h-2.5 w-2.5" />
+                          </a>
+                          <a
+                            href={prod.officialUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-full liquid-glass-pill px-2.5 py-1 text-[11px] font-semibold text-emerald-500 hover:bg-emerald-500/15 transition"
+                          >
+                            {prod.officialLabel}
+                            <ExternalLink className="h-2.5 w-2.5" />
+                          </a>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 )}
 
                 {/* Interactive In-Bubble Progression Player, Strumming & Live Fretboard */}
@@ -365,7 +429,7 @@ export function TunaAiPage() {
               value={promptInput}
               onChange={(e) => setPromptInput(e.target.value)}
               placeholder="Ask about chords, voicings, tunings, or warmups..."
-              className="flex-1 rounded-full border border-glass-border bg-surface px-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted outline-none focus:border-amber"
+              className="flex-1 min-w-0 rounded-full border border-glass-border bg-surface px-4 py-2.5 text-base sm:text-sm text-text-primary placeholder:text-text-muted outline-none focus:border-amber"
             />
             {isStreaming ? (
               <button
@@ -374,7 +438,7 @@ export function TunaAiPage() {
                   abortControllerRef.current?.abort()
                   setIsStreaming(false)
                 }}
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white shadow-sm cursor-pointer"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white shadow-sm cursor-pointer"
                 aria-label="Stop generating"
               >
                 <Square className="h-4 w-4" />
@@ -383,7 +447,7 @@ export function TunaAiPage() {
               <button
                 type="submit"
                 disabled={!promptInput.trim()}
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber text-[#09090B] shadow-sm hover:brightness-105 disabled:opacity-45 transition cursor-pointer"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber text-[#09090B] shadow-sm hover:brightness-105 disabled:opacity-45 transition cursor-pointer"
                 aria-label="Send prompt"
               >
                 <Send className="h-4 w-4" />

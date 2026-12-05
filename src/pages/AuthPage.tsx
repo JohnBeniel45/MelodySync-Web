@@ -295,7 +295,7 @@ export function AuthPage() {
                           onChange={(e) => setDisplayName(e.target.value)}
                           placeholder="Your musician name"
                           autoComplete="name"
-                          className="w-full rounded-2xl border border-rim bg-surface/55 pl-10 pr-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted outline-none transition focus:border-amber focus:ring-2 focus:ring-amber/25"
+                          className="w-full rounded-2xl border border-rim bg-surface/55 pl-10 pr-4 py-2.5 text-base sm:text-sm text-text-primary placeholder:text-text-muted outline-none transition focus:border-amber focus:ring-2 focus:ring-amber/25"
                         />
                       </div>
                     </motion.div>
@@ -314,7 +314,7 @@ export function AuthPage() {
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@example.com"
                       autoComplete="email"
-                      className="w-full rounded-2xl border border-rim bg-surface/55 pl-10 pr-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted outline-none transition focus:border-amber focus:ring-2 focus:ring-amber/25"
+                      className="w-full rounded-2xl border border-rim bg-surface/55 pl-10 pr-4 py-2.5 text-base sm:text-sm text-text-primary placeholder:text-text-muted outline-none transition focus:border-amber focus:ring-2 focus:ring-amber/25"
                     />
                   </div>
                 </div>
@@ -351,7 +351,7 @@ export function AuthPage() {
                           autoComplete={
                             mode === 'signup' ? 'new-password' : 'current-password'
                           }
-                          className="w-full rounded-2xl border border-rim bg-surface/55 pl-10 pr-10 py-2.5 text-sm text-text-primary placeholder:text-text-muted outline-none transition focus:border-amber focus:ring-2 focus:ring-amber/25"
+                          className="w-full rounded-2xl border border-rim bg-surface/55 pl-10 pr-10 py-2.5 text-base sm:text-sm text-text-primary placeholder:text-text-muted outline-none transition focus:border-amber focus:ring-2 focus:ring-amber/25"
                         />
                         <button
                           type="button"

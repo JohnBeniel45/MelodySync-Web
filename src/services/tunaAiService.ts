@@ -1,4 +1,9 @@
-import type { TunaActionLink, TunaAiReply, TunaModelTierId } from '../types/melodysync'
+import type {
+  TunaActionLink,
+  TunaAiReply,
+  TunaModelTierId,
+  TunaProductBuyLink,
+} from '../types/melodysync'
 
 export interface TunaModelTierMeta {
   id: TunaModelTierId
@@ -130,6 +135,21 @@ function extractRootNote(prompt: string): string | null {
   return CHROMATIC_NOTES.includes(normalized as (typeof CHROMATIC_NOTES)[number])
     ? normalized
     : null
+}
+
+function buildProductBuyLinks(
+  items: Array<{ name: string; officialLabel: string; officialUrl: string }>,
+): TunaProductBuyLink[] {
+  return items.map((item) => {
+    const encoded = encodeURIComponent(item.name)
+    return {
+      name: item.name,
+      amazonUrl: `https://www.amazon.in/s?k=${encoded}`,
+      flipkartUrl: `https://www.flipkart.com/search?q=${encoded}`,
+      officialLabel: item.officialLabel,
+      officialUrl: item.officialUrl,
+    }
+  })
 }
 
 function buildStoreLinks(query: string, brandLabel: string, brandUrl: string): TunaActionLink[] {
@@ -363,19 +383,24 @@ function buildSongWithChordsAndTune(prompt: string, lower: string): TunaAiReply 
   const topic =
     prompt
       .replace(
-        /\b(write a song|song about|lyrics|lyric|chorus|verse|hook|compose|melody for|with chords|and tune|ideas|please)\b/gi,
+        /\b(give me a|can you give me a|write a|make a|create a|song idea|song about|song on|song for|lyrics|lyric|chorus|verse|hook|compose|melody for|with chords|and tune|ideas|please)\b/gi,
         ' ',
       )
       .replace(/\s+/g, ' ')
       .trim() || 'late night resonance'
 
+  const isNostalgic = containsAny(lower, 'school', 'college', 'friends', 'memory', 'childhood', 'campus')
   const chords = isSad
-    ? `${noteAt(9)}m -> ${noteAt(5)} -> ${noteAt(0)} -> ${noteAt(7)}`
-    : `${noteAt(0)} -> ${noteAt(7)} -> ${noteAt(9)}m -> ${noteAt(5)}`
+    ? `${noteAt(9)}m - ${noteAt(5)} - ${noteAt(0)} - ${noteAt(7)}`
+    : isNostalgic
+      ? 'G - D - Em - C'
+      : `${noteAt(0)} - ${noteAt(7)} - ${noteAt(9)}m - ${noteAt(5)}`
 
   const tempoAndFeel = isSad
-    ? '76 BPM in 4/4 with a fingerpicked arpeggio'
-    : '108 BPM in 4/4 with a D - D U - U D U strum pattern'
+    ? '76 BPM in 4/4 with Acoustic Ballad picking'
+    : isNostalgic
+      ? '96 BPM in 4/4 with Island Groove (D - D U - U D U)'
+      : '108 BPM in 4/4 with Island Groove (D - D U - U D U)'
 
   const lyrics = isSad
     ? `Verse:\nQuiet hours settling in the room,\nTracing thoughts of ${topic} through the gloom,\nEvery honest feeling still stays clear,\nEven when the weight feels heavy here.\n\nChorus:\nBreathe in slow and let the tension fade,\nThere is still a spark in what we made,\nEvery measured step becomes a line we sing,\nFinding steady ground in everything.`
@@ -584,7 +609,24 @@ function buildStructuredReply(prompt: string, userName: string): TunaAiReply {
     }
   }
 
-  if (containsAny(lower, 'write a song', 'song about', 'lyrics', 'lyric', 'chorus', 'verse', 'hook', 'compose')) {
+  if (
+    containsAny(
+      lower,
+      'song idea',
+      'write a song',
+      'song about',
+      'song on',
+      'song for',
+      'lyrics',
+      'lyric',
+      'chorus',
+      'verse',
+      'hook',
+      'compose',
+    ) ||
+    (containsAny(lower, 'song', 'idea') &&
+      containsAny(lower, 'school', 'college', 'friends', 'rain', 'love', 'night', 'travel', 'dream', 'summer'))
+  ) {
     return buildSongWithChordsAndTune(prompt, lower)
   }
 
@@ -672,6 +714,38 @@ function buildStructuredReply(prompt: string, userName: string): TunaAiReply {
     }
   }
 
+  if (containsAny(lower, 'string', 'strings', 'capo', 'pick', 'picks', 'clip-on', 'accessory', 'accessories')) {
+    return {
+      text: 'Essential acoustic guitar accessories: **Elixir Nanoweb Phosphor Bronze** strings for long-lasting bright tone, a **Kyser Quick-Change Capo** for effortless key changes, and a **D\'Addario Eclipse Clip-On Tuner** plus **Dunlop Tortex Picks**.',
+      moodTag: 'Guitar Accessories',
+      links: [],
+      products: buildProductBuyLinks([
+        {
+          name: 'Elixir Nanoweb Acoustic Strings',
+          officialLabel: 'Elixir Official',
+          officialUrl: 'https://www.elixirstrings.com/',
+        },
+        {
+          name: 'Kyser Quick-Change Capo',
+          officialLabel: 'Kyser Official',
+          officialUrl: 'https://www.kysermusical.com/',
+        },
+        {
+          name: "D'Addario Eclipse Clip-On Tuner",
+          officialLabel: "D'Addario Official",
+          officialUrl: 'https://www.daddario.com/',
+        },
+      ]),
+      followUpSuggestions: [
+        'Recommend a beginner acoustic guitar',
+        'Design a 15-minute guitar practice routine',
+      ],
+      saveableRiffTitle: null,
+      saveableProgression: null,
+      poweredByLocalLlm: false,
+    }
+  }
+
   if (containsAny(lower, 'guitar', 'acoustic', 'electric', 'strat', 'fender', 'ibanez', 'cort', 'taylor', 'martin', 'yamaha', 'squier')) {
     const isBeginner = containsAny(
       lower,
@@ -689,18 +763,26 @@ function buildStructuredReply(prompt: string, userName: string): TunaAiReply {
 
     if (isBeginner && wantsElectric) {
       const electricReplies = [
-        'For a **beginner electric guitar**, the **Yamaha Pacifica 112V** or **Squier Classic Vibe \'50s/' +
-          '\'60s Stratocaster** are top picks—comfortable slim necks, versatile HSS/SSS pickups, and rock-solid tuning stability. Pair with a **Boss Katana Mini** or **Fender Mustang LT25**!',
-        'Another great **starter electric** setup is the **Squier Affinity Telecaster** or **Epiphone Les Paul Studio LT**—simple controls, low string tension for easy bends, and plenty of tone for rock, blues, and indie.',
+        'For a **beginner electric guitar**, the **Yamaha Pacifica 112V** or **Squier Classic Vibe \'50s/\'60s Stratocaster** are top picks—comfortable slim necks, versatile HSS/SSS pickups, and rock-solid tuning stability.',
+        'Another great **starter electric** setup is the **Yamaha Pacifica 112V** or **Squier Classic Vibe Stratocaster** paired with a compact practice amp for clean blues, rock, and indie tones.',
       ]
       return {
         text: electricReplies[nextVariantIndex(electricReplies.length)],
         moodTag: 'Beginner Electric',
-        links: buildStoreLinks(
-          'Yamaha Pacifica 112V Squier Classic Vibe Stratocaster',
-          'Yamaha Pacifica',
-          'https://in.yamaha.com/en/products/musical_instruments/guitars-basses-amps/el-guitars/pacifica/index.html',
-        ),
+        links: [],
+        products: buildProductBuyLinks([
+          {
+            name: 'Yamaha Pacifica 112V',
+            officialLabel: 'Yamaha Official',
+            officialUrl:
+              'https://yamahamusicstore.in/musical-instruments/guitars/electric-guitars.html',
+          },
+          {
+            name: 'Squier Classic Vibe Stratocaster',
+            officialLabel: 'Fender Official',
+            officialUrl: 'https://www.fender.com',
+          },
+        ]),
         followUpSuggestions: [
           'Recommend a beginner acoustic guitar',
           'Design a 15-minute guitar practice routine',
@@ -715,11 +797,20 @@ function buildStructuredReply(prompt: string, userName: string): TunaAiReply {
       return {
         text: 'For a gentle **beginner nylon-string / classical guitar**, try the **Cordoba C5** (solid cedar top, warm tone) or **Yamaha C40II**—nylon strings are much softer on beginner fingertips while building clean left-hand spacing.',
         moodTag: 'Beginner Nylon',
-        links: buildStoreLinks(
-          'Cordoba C5 Yamaha C40II classical guitar',
-          'Yamaha Nylon',
-          'https://in.yamaha.com/en/products/musical_instruments/guitars-basses-amps/cl-guitars/index.html',
-        ),
+        links: [],
+        products: buildProductBuyLinks([
+          {
+            name: 'Cordoba C5 Classical Guitar',
+            officialLabel: 'Cordoba Official',
+            officialUrl: 'https://www.cordobaguitars.com',
+          },
+          {
+            name: 'Yamaha C40II Classical Guitar',
+            officialLabel: 'Yamaha Official',
+            officialUrl:
+              'https://yamahamusicstore.in/musical-instruments/guitars/classical-guitars.html',
+          },
+        ]),
         followUpSuggestions: [
           'Recommend a beginner steel-string acoustic',
           'Design a 15-minute guitar practice routine',
@@ -732,17 +823,32 @@ function buildStructuredReply(prompt: string, userName: string): TunaAiReply {
 
     if (isBeginner) {
       const beginnerReplies = [
-        'For a **beginner acoustic guitar**, go with the **Yamaha FG800** (or **Yamaha F310** on a tighter budget) or the **Fender CD-60S**—both feature comfortable rolled neck edges and low factory action. Prefer electric? Look at the **Yamaha Pacifica 112V** or **Squier Classic Vibe Stratocaster**!',
-        'If you want an ultra-comfortable **first guitar** with smaller body ergonomics, check out the **Taylor GS Mini**, **Yamaha FS800** (concert size), or **Cordoba C5** (soft nylon strings). Ask "beginner electric" if you want amp + pickup picks too!',
+        'For a **beginner acoustic guitar**, go with the **Yamaha FG800** (or **Yamaha F310** on a tighter budget) or the **Fender CD-60S**—both feature comfortable rolled neck edges and low factory action.',
+        'If you want a smooth **first acoustic guitar**, check out the **Yamaha FG800**, **Yamaha F310**, or **Fender CD-60S**—all three hold tuning reliably and feel forgiving on beginner fingers.',
       ]
       return {
         text: beginnerReplies[nextVariantIndex(beginnerReplies.length)],
         moodTag: 'Beginner Gear',
-        links: buildStoreLinks(
-          'Yamaha FG800 Fender CD-60S beginner guitar',
-          'Yamaha Acoustic',
-          'https://in.yamaha.com/en/products/musical_instruments/guitars-basses-amps/ac-guitars/index.html',
-        ),
+        links: [],
+        products: buildProductBuyLinks([
+          {
+            name: 'Yamaha FG800',
+            officialLabel: 'Yamaha Official',
+            officialUrl:
+              'https://yamahamusicstore.in/musical-instruments/guitars/acoustic-guitars.html',
+          },
+          {
+            name: 'Yamaha F310',
+            officialLabel: 'Yamaha Official',
+            officialUrl:
+              'https://yamahamusicstore.in/musical-instruments/guitars/acoustic-guitars.html',
+          },
+          {
+            name: 'Fender CD-60S',
+            officialLabel: 'Fender Official',
+            officialUrl: 'https://www.fender.com',
+          },
+        ]),
         followUpSuggestions: [
           'Recommend a beginner electric guitar',
           'Design a 15-minute guitar practice routine',
@@ -754,17 +860,31 @@ function buildStructuredReply(prompt: string, userName: string): TunaAiReply {
     }
 
     const intermediateReplies = [
-      'Solid **intermediate guitar** choices include the **Yamaha FSX800C** or **Fender CD-60SCE** for cutaway acoustic-electric versatility, the **Taylor Academy 10e** for effortless comfort, and the **PRS SE Custom 24** or **Fender Player Stratocaster** on electric.',
-      'For recording-ready **intermediate acoustics**, check out the **Martin D-10E** or **Taylor 114ce**—solid tonewoods that open up over time and record cleanly through any studio mic.',
+      'Solid **intermediate guitar** choices include the **Taylor Academy 10e** for effortless armrest comfort, the **Yamaha FSX800C** for cutaway acoustic-electric versatility, and the **Ibanez AEG50** for slim playability.',
+      'For recording-ready **intermediate acoustics**, check out the **Taylor Academy 10e**, **Yamaha FSX800C**, or **Cordoba C5**—warm projection that records cleanly through any studio mic.',
     ]
     return {
       text: intermediateReplies[nextVariantIndex(intermediateReplies.length)],
       moodTag: 'Guitar Guide',
-      links: buildStoreLinks(
-        'Yamaha FSX800C Fender CD-60SCE guitar',
-        'Yamaha Official',
-        'https://in.yamaha.com/en/products/musical_instruments/guitars-basses-amps/index.html',
-      ),
+      links: [],
+      products: buildProductBuyLinks([
+        {
+          name: 'Taylor Academy 10e',
+          officialLabel: 'Taylor Official',
+          officialUrl: 'https://www.taylorguitars.com',
+        },
+        {
+          name: 'Yamaha FSX800C',
+          officialLabel: 'Yamaha Official',
+          officialUrl:
+            'https://yamahamusicstore.in/musical-instruments/guitars/acoustic-guitars.html',
+        },
+        {
+          name: 'Ibanez AEG50',
+          officialLabel: 'Ibanez Official',
+          officialUrl: 'https://www.ibanez.com',
+        },
+      ]),
       followUpSuggestions: [
         'Recommend a beginner acoustic guitar',
         'Explore DADGAD & Drop D alternate tunings',
