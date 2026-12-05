@@ -260,6 +260,141 @@ export async function strumChord(
   }
 }
 
+export interface ArticulatedStrumOptions {
+  stroke: 'D' | 'U' | 'X'
+  accent?: boolean
+  durationSec?: number
+  referencePitchHz?: number
+  onStringActive?: (stringIndex: number) => void
+  onComplete?: () => void
+}
+
+function schedulePercussiveChuck(ctx: AudioContext, gainLevel = 0.56): void {
+  const masterBus = getMasterOutputNode(ctx)
+  const now = ctx.currentTime
+
+  // 1. Damped bronze string-slap transient
+  const noiseSource = ctx.createBufferSource()
+  noiseSource.buffer = getSharedNoiseBuffer(ctx)
+  const slapFilter = ctx.createBiquadFilter()
+  slapFilter.type = 'bandpass'
+  slapFilter.frequency.setValueAtTime(1450, now)
+  slapFilter.Q.setValueAtTime(1.4, now)
+
+  const slapGain = ctx.createGain()
+  slapGain.gain.setValueAtTime(0.0001, now)
+  slapGain.gain.linearRampToValueAtTime(gainLevel * 0.85, now + 0.004)
+  slapGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.058)
+
+  noiseSource.connect(slapFilter)
+  slapFilter.connect(slapGain)
+  slapGain.connect(masterBus)
+  noiseSource.start(now)
+  noiseSource.stop(now + 0.065)
+
+  // 2. Low woody palm-mute body thump
+  const thumpOsc = ctx.createOscillator()
+  thumpOsc.type = 'triangle'
+  thumpOsc.frequency.setValueAtTime(132, now)
+  thumpOsc.frequency.exponentialRampToValueAtTime(64, now + 0.065)
+
+  const thumpGain = ctx.createGain()
+  thumpGain.gain.setValueAtTime(0.0001, now)
+  thumpGain.gain.linearRampToValueAtTime(gainLevel * 0.72, now + 0.005)
+  thumpGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.075)
+
+  thumpOsc.connect(thumpGain)
+  thumpGain.connect(masterBus)
+  thumpOsc.start(now)
+  thumpOsc.stop(now + 0.085)
+
+  thumpOsc.onended = () => {
+    slapGain.disconnect()
+    slapFilter.disconnect()
+    thumpGain.disconnect()
+  }
+}
+
+export async function playPercussiveChuck(gain = 0.56): Promise<void> {
+  const ctx = await ensureAudioContextRunning()
+  schedulePercussiveChuck(ctx, gain)
+}
+
+/**
+ * Plays a single articulated acoustic stroke ('D' downstroke, 'U' bright treble upstroke, or 'X' percussive chuck).
+ */
+export async function strumArticulatedChord(
+  frets: number[],
+  baseFret = 1,
+  options: ArticulatedStrumOptions,
+): Promise<() => void> {
+  const { stroke, accent = false, durationSec = 1.25, referencePitchHz = 440 } =
+    options
+  const ctx = await ensureAudioContextRunning()
+
+  if (stroke === 'X') {
+    schedulePercussiveChuck(ctx, accent ? 0.64 : 0.54)
+    const endTimer = window.setTimeout(() => {
+      options.onStringActive?.(-1)
+      options.onComplete?.()
+    }, 150)
+    return () => {
+      window.clearTimeout(endTimer)
+      options.onStringActive?.(-1)
+    }
+  }
+
+  const allNotes = computeChordFrequencies(frets, baseFret, referencePitchHz)
+  const isUp = stroke === 'U'
+
+  // Upstrokes naturally emphasize the upper treble strings (D, G, B, e)
+  const trebleNotes = allNotes.filter((n) => n.stringIndex >= 2)
+  const activeNotes =
+    isUp && trebleNotes.length >= 2 ? [...trebleNotes].reverse() : allNotes
+
+  const spreadMs = isUp ? 24 : 32
+  const baseGain = isUp
+    ? accent
+      ? 0.40
+      : 0.32
+    : accent
+      ? 0.42
+      : 0.34
+
+  const timerIds: number[] = []
+  let cancelled = false
+
+  activeNotes.forEach((item, idx) => {
+    const offsetSec = (idx * spreadMs) / 1000
+    scheduleSteelAcousticString(ctx, item.frequencyHz, {
+      durationSec,
+      startTimeOffsetSec: offsetSec,
+      gain: baseGain,
+    })
+
+    const tId = window.setTimeout(() => {
+      if (!cancelled) {
+        options.onStringActive?.(item.stringIndex)
+      }
+    }, idx * spreadMs)
+    timerIds.push(tId)
+  })
+
+  const endTimerId = window.setTimeout(() => {
+    if (!cancelled) {
+      options.onStringActive?.(-1)
+      options.onComplete?.()
+    }
+  }, activeNotes.length * spreadMs + 220)
+  timerIds.push(endTimerId)
+
+  return () => {
+    cancelled = true
+    timerIds.forEach((id) => window.clearTimeout(id))
+    options.onStringActive?.(-1)
+  }
+}
+
 /**
  * Subtle harmonic acoustic bell chime played during Light <-> Dark celestial transition.
  */

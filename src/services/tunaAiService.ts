@@ -77,7 +77,14 @@ const STORAGE_CUSTOM_GEMINI_KEY = 'melodysync_tuna_gemini_key'
 
 let lastRootNote = 'C'
 let lastGearQuery: string | null = null
+let replyVariantIndex = 0
 const recentTurns: Array<{ user: string; assistant: string }> = []
+
+function nextVariantIndex(bucketSize: number): number {
+  const idx = replyVariantIndex % bucketSize
+  replyVariantIndex += 1
+  return idx
+}
 
 function containsAny(text: string, ...keywords: string[]): boolean {
   return keywords.some((kw) => text.includes(kw))
@@ -477,9 +484,152 @@ function buildStructuredReply(prompt: string, userName: string): TunaAiReply {
     }
   }
 
-  if (containsAny(lower, 'guitar', 'acoustic', 'electric', 'strat', 'fender', 'ibanez', 'cort', 'taylor', 'martin')) {
+  if (containsAny(lower, 'strum', 'strumming', 'rhythm pattern', 'upstroke')) {
+    const patterns = [
+      'Try the classic **D – D – U – U – D – U** campfire pattern at 85 BPM. Keep your wrist loose and let your arm keep moving silently on the missed beats!',
+      'For driving acoustic pop, accent beats 2 and 4 with **D – DU – DU – DU** while muting slightly with your picking palm for percussive punch.',
+      'For a relaxed ballad feel in 6/8, try **D – d – u – D – d – u** (accenting beat 1 and beat 4) over G – Em – C – D.',
+    ]
+    const pick = patterns[nextVariantIndex(patterns.length)]
     return {
-      text: 'Solid intermediate guitar choices include the Yamaha FSX800C or Fender CD-60SCE for cutaway acoustic-electric versatility, the Taylor Academy 10e for balanced projection, and the Ibanez AEG50 or Cort CR200 for slim playability.',
+      text: pick,
+      moodTag: 'Rhythm Groove',
+      links: [],
+      followUpSuggestions: [
+        'Build a chord progression in G major',
+        'Design a 15-minute guitar practice routine',
+      ],
+      saveableRiffTitle: 'Strumming Practice Groove',
+      saveableProgression: 'G - Em - C - D',
+      poweredByLocalLlm: false,
+    }
+  }
+
+  if (containsAny(lower, 'scale', 'pentatonic', 'solo', 'improvise', 'mode')) {
+    const scaleTips = [
+      'Start with the **A Minor Pentatonic Box 1** (frets 5–8 on low E: `5-8, 5-7, 5-7, 5-7, 5-8, 5-8`). Practice ascending at 80 BPM in eighth notes, then bend the 7th fret on G string for expressive vibrato.',
+      'To connect chord tones cleanly, target the **3rd or 5th of each chord** as you land on beat 1—try playing E Minor Pentatonic over `Em - C - G - D`!',
+    ]
+    return {
+      text: scaleTips[nextVariantIndex(scaleTips.length)],
+      moodTag: 'Scale & Solo',
+      links: [],
+      followUpSuggestions: [
+        'Build a chord progression in A minor',
+        '10-minute fingerstyle warmup drill',
+      ],
+      saveableRiffTitle: 'Minor Pentatonic Jam',
+      saveableProgression: 'Am - F - C - G',
+      poweredByLocalLlm: false,
+    }
+  }
+
+  if (containsAny(lower, 'routine', 'warmup', 'warm up', 'spider', 'practice drill', '15-minute', '10-minute')) {
+    const routines = [
+      '**15-Min Focused Routine:**\n• 3 min: Spider chromatic walk (1-2-3-4) at 72 BPM\n• 5 min: Clean chord switches (`G ↔ Cadd9 ↔ D ↔ Em7`)\n• 4 min: D-D-U-U-D-U strumming pocket\n• 3 min: Improvise or play a Riff Vault idea!',
+      '**10-Min Acoustic Warmup:**\n• 3 min: Alternate-picking open strings at 80 BPM\n• 4 min: Fingerpicking pattern (`P - i - m - a - m - i`) over `Am7 - Fmaj7 - C - G`\n• 3 min: Clean barre chord transitions (`F` and `Bm`).',
+    ]
+    return {
+      text: routines[nextVariantIndex(routines.length)],
+      moodTag: 'Practice Coach',
+      links: [],
+      followUpSuggestions: [
+        'Beginner acoustic guitar recommendations',
+        'Explore DADGAD & Drop D alternate tunings',
+      ],
+      saveableRiffTitle: 'Warmup Chord Cycle',
+      saveableProgression: 'G - Cadd9 - D - Em7',
+      poweredByLocalLlm: false,
+    }
+  }
+
+  if (containsAny(lower, 'guitar', 'acoustic', 'electric', 'strat', 'fender', 'ibanez', 'cort', 'taylor', 'martin', 'yamaha', 'squier')) {
+    const isBeginner = containsAny(
+      lower,
+      'beginner',
+      'begineer',
+      'beginer',
+      'starter',
+      'first guitar',
+      'newbie',
+      'learning',
+      'start playing',
+    )
+    const wantsElectric = containsAny(lower, 'electric', 'strat', 'tele', 'les paul', 'pacifica', 'squier', 'amp')
+    const wantsClassical = containsAny(lower, 'classical', 'nylon', 'spanish')
+
+    if (isBeginner && wantsElectric) {
+      const electricReplies = [
+        'For a **beginner electric guitar**, the **Yamaha Pacifica 112V** or **Squier Classic Vibe \'50s/' +
+          '\'60s Stratocaster** are top picks—comfortable slim necks, versatile HSS/SSS pickups, and rock-solid tuning stability. Pair with a **Boss Katana Mini** or **Fender Mustang LT25**!',
+        'Another great **starter electric** setup is the **Squier Affinity Telecaster** or **Epiphone Les Paul Studio LT**—simple controls, low string tension for easy bends, and plenty of tone for rock, blues, and indie.',
+      ]
+      return {
+        text: electricReplies[nextVariantIndex(electricReplies.length)],
+        moodTag: 'Beginner Electric',
+        links: buildStoreLinks(
+          'Yamaha Pacifica 112V Squier Classic Vibe Stratocaster',
+          'Yamaha Pacifica',
+          'https://in.yamaha.com/en/products/musical_instruments/guitars-basses-amps/el-guitars/pacifica/index.html',
+        ),
+        followUpSuggestions: [
+          'Recommend a beginner acoustic guitar',
+          'Design a 15-minute guitar practice routine',
+        ],
+        saveableRiffTitle: null,
+        saveableProgression: null,
+        poweredByLocalLlm: false,
+      }
+    }
+
+    if (isBeginner && wantsClassical) {
+      return {
+        text: 'For a gentle **beginner nylon-string / classical guitar**, try the **Cordoba C5** (solid cedar top, warm tone) or **Yamaha C40II**—nylon strings are much softer on beginner fingertips while building clean left-hand spacing.',
+        moodTag: 'Beginner Nylon',
+        links: buildStoreLinks(
+          'Cordoba C5 Yamaha C40II classical guitar',
+          'Yamaha Nylon',
+          'https://in.yamaha.com/en/products/musical_instruments/guitars-basses-amps/cl-guitars/index.html',
+        ),
+        followUpSuggestions: [
+          'Recommend a beginner steel-string acoustic',
+          'Design a 15-minute guitar practice routine',
+        ],
+        saveableRiffTitle: null,
+        saveableProgression: null,
+        poweredByLocalLlm: false,
+      }
+    }
+
+    if (isBeginner) {
+      const beginnerReplies = [
+        'For a **beginner acoustic guitar**, go with the **Yamaha FG800** (or **Yamaha F310** on a tighter budget) or the **Fender CD-60S**—both feature comfortable rolled neck edges and low factory action. Prefer electric? Look at the **Yamaha Pacifica 112V** or **Squier Classic Vibe Stratocaster**!',
+        'If you want an ultra-comfortable **first guitar** with smaller body ergonomics, check out the **Taylor GS Mini**, **Yamaha FS800** (concert size), or **Cordoba C5** (soft nylon strings). Ask "beginner electric" if you want amp + pickup picks too!',
+      ]
+      return {
+        text: beginnerReplies[nextVariantIndex(beginnerReplies.length)],
+        moodTag: 'Beginner Gear',
+        links: buildStoreLinks(
+          'Yamaha FG800 Fender CD-60S beginner guitar',
+          'Yamaha Acoustic',
+          'https://in.yamaha.com/en/products/musical_instruments/guitars-basses-amps/ac-guitars/index.html',
+        ),
+        followUpSuggestions: [
+          'Recommend a beginner electric guitar',
+          'Design a 15-minute guitar practice routine',
+        ],
+        saveableRiffTitle: null,
+        saveableProgression: null,
+        poweredByLocalLlm: false,
+      }
+    }
+
+    const intermediateReplies = [
+      'Solid **intermediate guitar** choices include the **Yamaha FSX800C** or **Fender CD-60SCE** for cutaway acoustic-electric versatility, the **Taylor Academy 10e** for effortless comfort, and the **PRS SE Custom 24** or **Fender Player Stratocaster** on electric.',
+      'For recording-ready **intermediate acoustics**, check out the **Martin D-10E** or **Taylor 114ce**—solid tonewoods that open up over time and record cleanly through any studio mic.',
+    ]
+    return {
+      text: intermediateReplies[nextVariantIndex(intermediateReplies.length)],
       moodTag: 'Guitar Guide',
       links: buildStoreLinks(
         'Yamaha FSX800C Fender CD-60SCE guitar',
@@ -487,8 +637,8 @@ function buildStructuredReply(prompt: string, userName: string): TunaAiReply {
         'https://in.yamaha.com/en/products/musical_instruments/guitars-basses-amps/index.html',
       ),
       followUpSuggestions: [
+        'Recommend a beginner acoustic guitar',
         'Explore DADGAD & Drop D alternate tunings',
-        'Build a chord progression in E major',
       ],
       saveableRiffTitle: null,
       saveableProgression: null,
@@ -561,6 +711,7 @@ export const tunaAiService = {
   resetConversation(): void {
     lastRootNote = 'C'
     lastGearQuery = null
+    replyVariantIndex = 0
     recentTurns.length = 0
   },
 

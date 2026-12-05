@@ -59,6 +59,7 @@ export function TunerPage() {
   const detectedFreqRef = useRef<HTMLSpanElement | null>(null)
   const detectorRef = useRef<WebPitchDetector | null>(null)
   const lastInTuneToastRef = useRef(0)
+  const lastPitchZoneCoachRef = useRef<TuningZone>('idle')
 
   const toleranceCents = preciseMode ? 2 : 3
 
@@ -91,13 +92,37 @@ export function TunerPage() {
 
       if (Math.abs(centsOffset) <= toleranceCents) {
         setTuningZone('in_tune')
+        if (lastPitchZoneCoachRef.current !== 'in_tune') {
+          lastPitchZoneCoachRef.current = 'in_tune'
+          react('CHEER', `Locked ${targetString.displayName} in tune! Perfect pitch!`)
+        }
       } else if (centsOffset < 0) {
         setTuningZone('flat')
+        if (
+          Math.abs(centsOffset) < 12 &&
+          Date.now() - lastInTuneToastRef.current > 2400
+        ) {
+          lastInTuneToastRef.current = Date.now()
+          react('FOCUSED', 'Almost there — ease gently up to 0c!')
+        } else if (lastPitchZoneCoachRef.current !== 'flat' && Math.abs(centsOffset) >= 12) {
+          lastPitchZoneCoachRef.current = 'flat'
+          react('FOCUSED', 'Too flat — tune up ↑')
+        }
       } else {
         setTuningZone('sharp')
+        if (
+          Math.abs(centsOffset) < 12 &&
+          Date.now() - lastInTuneToastRef.current > 2400
+        ) {
+          lastInTuneToastRef.current = Date.now()
+          react('FOCUSED', 'Almost there — ease gently down to 0c!')
+        } else if (lastPitchZoneCoachRef.current !== 'sharp' && Math.abs(centsOffset) >= 12) {
+          lastPitchZoneCoachRef.current = 'sharp'
+          react('FOCUSED', 'Too sharp — tune down ↓')
+        }
       }
     },
-    [centsMotionValue, referencePitchHz, toleranceCents],
+    [centsMotionValue, react, referencePitchHz, toleranceCents],
   )
 
   // Keep detector config synchronized
@@ -173,12 +198,29 @@ export function TunerPage() {
           if (reading.isInTune) {
             setTuningZone('in_tune')
             const now = Date.now()
-            if (now - lastInTuneToastRef.current > 4200) {
+            if (lastPitchZoneCoachRef.current !== 'in_tune' || now - lastInTuneToastRef.current > 4200) {
               lastInTuneToastRef.current = now
-              react('CHEER', `${reading.targetString.displayName} locked!`)
+              lastPitchZoneCoachRef.current = 'in_tune'
+              react('CHEER', `Locked ${reading.targetString.displayName} in tune! Perfect pitch!`)
             }
           } else {
-            setTuningZone(clampedCents < 0 ? 'flat' : 'sharp')
+            const nextZone = clampedCents < 0 ? 'flat' : 'sharp'
+            setTuningZone(nextZone)
+            const now = Date.now()
+            if (now - lastInTuneToastRef.current > 2600) {
+              lastInTuneToastRef.current = now
+              lastPitchZoneCoachRef.current = nextZone
+              if (Math.abs(clampedCents) < 12) {
+                react('FOCUSED', 'Almost there — ease gently to 0c!')
+              } else {
+                react(
+                  'FOCUSED',
+                  nextZone === 'flat'
+                    ? 'Too flat — tune up ↑'
+                    : 'Too sharp — tune down ↓',
+                )
+              }
+            }
           }
         },
         onError: (_code, message) => {

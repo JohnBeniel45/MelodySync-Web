@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, animate, motion, useMotionValue } from 'framer-motion'
 import {
   Bot,
   ChevronRight,
@@ -23,7 +23,7 @@ interface CornerCoords {
   y: number
 }
 
-interface EscapeSpark {
+interface TrailSpark {
   id: number
   x: number
   y: number
@@ -32,18 +32,25 @@ interface EscapeSpark {
   glyph: '♪' | '♫'
 }
 
-const TUNA_BUTTON_SIZE = 56
+const TUNA_SIZE = 72
 const EVASION_RADIUS_PX = 280
-const FLEE_COOLDOWN_MS = 460
+const FLEE_COOLDOWN_MS = 720
+
+const GRACEFUL_FLIGHT_SPRING = {
+  type: 'spring' as const,
+  stiffness: 52,
+  damping: 18,
+  mass: 1.35,
+}
 
 function computeSafeCorners(vw: number, vh: number): Record<CornerKey, CornerCoords> {
   const isDesktop = vw >= 768
   const leftEdge = isDesktop ? 304 : 16
-  const rightEdge = Math.max(leftEdge + 80, vw - TUNA_BUTTON_SIZE - 20)
+  const rightEdge = Math.max(leftEdge + 80, vw - TUNA_SIZE - 22)
   const topEdge = isDesktop ? 22 : 76
   const bottomEdge = Math.max(
     topEdge + 80,
-    vh - TUNA_BUTTON_SIZE - (isDesktop ? 24 : 96),
+    vh - TUNA_SIZE - (isDesktop ? 24 : 98),
   )
 
   return {
@@ -61,21 +68,19 @@ export function TunaBotBadge({
   mood?: TunaMood
   sizeClass?: string
 }) {
-  const glowColor =
+  const dropShadow =
     mood === 'EXCITED' || mood === 'CHEER'
-      ? 'shadow-[0_0_24px_rgba(16,185,129,0.38)] border-emerald-400/50'
+      ? 'drop-shadow-[0_6px_16px_rgba(52,199,138,0.42)]'
       : mood === 'SAD'
-        ? 'shadow-[0_0_24px_rgba(244,63,94,0.35)] border-rose-400/50'
-        : 'shadow-[0_0_22px_rgba(245,158,11,0.34)] border-amber/40'
+        ? 'drop-shadow-[0_6px_16px_rgba(244,63,94,0.38)]'
+        : 'drop-shadow-[0_6px_16px_rgba(229,154,60,0.40)]'
 
   return (
-    <div
-      className={`relative flex items-center justify-center rounded-2xl bg-surface-elevated border backdrop-blur-xl ${glowColor} ${sizeClass}`}
-    >
+    <div className={`relative flex items-center justify-center ${sizeClass}`}>
       <img
         src="/tuna_bot.png"
         alt="Tuna Bot"
-        className="h-4/5 w-4/5 object-contain select-none"
+        className={`h-full w-full object-contain select-none ${dropShadow}`}
       />
     </div>
   )
@@ -86,102 +91,140 @@ export function FloatingTunaMascot() {
   const location = useLocation()
   const { bubble, dismissBubble } = useTunaBuddy()
 
-  const buttonRef = useRef<HTMLButtonElement | null>(null)
+  const constraintsRef = useRef<HTMLDivElement | null>(null)
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const isDraggingRef = useRef(false)
   const lastFleeAtRef = useRef(0)
   const sparkCounterRef = useRef(0)
   const timersRef = useRef<number[]>([])
+  const animControlsRef = useRef<{ stop: () => void }[]>([])
 
-  const [corner, setCorner] = useState<CornerKey>('bottom-right')
-  const [flightTilt, setFlightTilt] = useState(0)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [escapeSparks, setEscapeSparks] = useState<EscapeSpark[]>([])
   const [viewport, setViewport] = useState(() => ({
     vw: typeof window !== 'undefined' ? window.innerWidth : 1280,
     vh: typeof window !== 'undefined' ? window.innerHeight : 720,
   }))
-
-  useEffect(() => {
-    const onResize = () => {
-      setViewport({
-        vw: window.innerWidth,
-        vh: window.innerHeight,
-      })
-    }
-    window.addEventListener('resize', onResize)
-    const activeTimers = timersRef.current
-    return () => {
-      window.removeEventListener('resize', onResize)
-      activeTimers.forEach((id) => window.clearTimeout(id))
-      activeTimers.length = 0
-    }
-  }, [])
 
   const safeCorners = useMemo(
     () => computeSafeCorners(viewport.vw, viewport.vh),
     [viewport.vh, viewport.vw],
   )
 
-  const currentPos = safeCorners[corner]
-  const isRightSide = corner === 'bottom-right' || corner === 'top-right'
-  const isBottomSide = corner === 'bottom-right' || corner === 'bottom-left'
+  const initialPos = safeCorners['bottom-right']
+  const xMV = useMotionValue(initialPos.x)
+  const yMV = useMotionValue(initialPos.y)
 
-  const spawnTakeoffSparks = useCallback((originX: number, originY: number) => {
+  const [corner, setCorner] = useState<CornerKey>('bottom-right')
+  const [bubbleOnLeft, setBubbleOnLeft] = useState(true)
+  const [flightTilt, setFlightTilt] = useState(0)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [trailSparks, setTrailSparks] = useState<TrailSpark[]>([])
+
+  const stopFlightAnimations = useCallback(() => {
+    animControlsRef.current.forEach((ctrl) => ctrl.stop())
+    animControlsRef.current = []
+  }, [])
+
+  useEffect(() => {
+    const onResize = () => {
+      const nextVw = window.innerWidth
+      const nextVh = window.innerHeight
+      setViewport({ vw: nextVw, vh: nextVh })
+      const updated = computeSafeCorners(nextVw, nextVh)[corner]
+      xMV.set(Math.min(Math.max(12, xMV.get()), updated.x))
+      yMV.set(Math.min(Math.max(12, yMV.get()), updated.y))
+    }
+    window.addEventListener('resize', onResize)
+    const activeTimers = timersRef.current
+    return () => {
+      window.removeEventListener('resize', onResize)
+      stopFlightAnimations()
+      activeTimers.forEach((id) => window.clearTimeout(id))
+      activeTimers.length = 0
+    }
+  }, [corner, stopFlightAnimations, xMV, yMV])
+
+  const spawnMusicalTrail = useCallback((originX: number, originY: number) => {
     const nextId = sparkCounterRef.current + 1
     sparkCounterRef.current = nextId
-    const created: EscapeSpark[] = [
+    const created: TrailSpark[] = [
       {
         id: nextId * 10 + 1,
-        x: originX + 20,
-        y: originY + 18,
-        dx: -24,
-        dy: -28,
+        x: originX + 18,
+        y: originY + 14,
+        dx: -22,
+        dy: -26,
         glyph: '♪',
       },
       {
         id: nextId * 10 + 2,
         x: originX + 34,
-        y: originY + 28,
-        dx: 26,
-        dy: -22,
+        y: originY + 26,
+        dx: 24,
+        dy: -20,
         glyph: '♫',
       },
     ]
-    setEscapeSparks((prev) => [...prev.slice(-4), ...created])
+    setTrailSparks((prev) => [...prev.slice(-4), ...created])
 
-    const timerId = window.setTimeout(() => {
+    const tId = window.setTimeout(() => {
       const ids = new Set(created.map((s) => s.id))
-      setEscapeSparks((prev) => prev.filter((s) => !ids.has(s.id)))
-    }, 620)
-    timersRef.current.push(timerId)
+      setTrailSparks((prev) => prev.filter((s) => !ids.has(s.id)))
+    }, 680)
+    timersRef.current.push(tId)
   }, [])
 
-  const triggerFleeFrom = useCallback(
+  const glideToCorner = useCallback(
+    (targetCorner: CornerKey) => {
+      const target = safeCorners[targetCorner]
+      const curX = xMV.get()
+      const horizontalDelta = target.x - curX
+
+      stopFlightAnimations()
+      spawnMusicalTrail(curX, yMV.get())
+      setCorner(targetCorner)
+      setBubbleOnLeft(
+        targetCorner === 'bottom-right' || targetCorner === 'top-right',
+      )
+      setFlightTilt(horizontalDelta >= 0 ? 12 : -12)
+
+      const ctrlX = animate(xMV, target.x, GRACEFUL_FLIGHT_SPRING)
+      const ctrlY = animate(yMV, target.y, GRACEFUL_FLIGHT_SPRING)
+      animControlsRef.current = [ctrlX, ctrlY]
+
+      const tiltResetId = window.setTimeout(() => {
+        setFlightTilt(0)
+      }, 640)
+      timersRef.current.push(tiltResetId)
+    },
+    [safeCorners, spawnMusicalTrail, stopFlightAnimations, xMV, yMV],
+  )
+
+  const checkAndEvade = useCallback(
     (px: number, py: number) => {
+      if (isDraggingRef.current || menuOpen) return
       const now = performance.now()
       if (now - lastFleeAtRef.current < FLEE_COOLDOWN_MS) return
 
-      const center = {
-        x: currentPos.x + TUNA_BUTTON_SIZE / 2,
-        y: currentPos.y + TUNA_BUTTON_SIZE / 2,
-      }
-      const dist = Math.hypot(center.x - px, center.y - py)
+      const curX = xMV.get()
+      const curY = yMV.get()
+      const dist = Math.hypot(curX + TUNA_SIZE / 2 - px, curY + TUNA_SIZE / 2 - py)
       if (dist > EVASION_RADIUS_PX) return
 
-      // Pick the farthest safe corner from (px, py)
+      // Pick the farthest safe corner from the interaction point
       let bestCorner: CornerKey = corner
       let maxDist = dist
-      const keys: CornerKey[] = [
+      const candidates: CornerKey[] = [
         'bottom-right',
         'bottom-left',
         'top-right',
         'top-left',
       ]
-      for (const candidate of keys) {
+      for (const candidate of candidates) {
         if (candidate === corner) continue
-        const cPos = safeCorners[candidate]
+        const pos = safeCorners[candidate]
         const cDist = Math.hypot(
-          cPos.x + TUNA_BUTTON_SIZE / 2 - px,
-          cPos.y + TUNA_BUTTON_SIZE / 2 - py,
+          pos.x + TUNA_SIZE / 2 - px,
+          pos.y + TUNA_SIZE / 2 - py,
         )
         if (cDist > maxDist) {
           maxDist = cDist
@@ -191,19 +234,9 @@ export function FloatingTunaMascot() {
 
       if (bestCorner === corner) return
       lastFleeAtRef.current = now
-
-      const targetPos = safeCorners[bestCorner]
-      const horizontalDelta = targetPos.x - currentPos.x
-      setFlightTilt(horizontalDelta >= 0 ? 14 : -14)
-      spawnTakeoffSparks(currentPos.x, currentPos.y)
-      setCorner(bestCorner)
-
-      const tiltTimerId = window.setTimeout(() => {
-        setFlightTilt(0)
-      }, 420)
-      timersRef.current.push(tiltTimerId)
+      glideToCorner(bestCorner)
     },
-    [corner, currentPos.x, currentPos.y, safeCorners, spawnTakeoffSparks],
+    [corner, glideToCorner, menuOpen, safeCorners, xMV, yMV],
   )
 
   useEffect(() => {
@@ -211,68 +244,71 @@ export function FloatingTunaMascot() {
 
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null
-      if (target && buttonRef.current?.contains(target)) {
+      if (target && containerRef.current?.contains(target)) {
         return
       }
-      triggerFleeFrom(e.clientX, e.clientY)
+      checkAndEvade(e.clientX, e.clientY)
     }
 
-    const onFocusOrKey = (e: Event) => {
+    const onFocusIn = (e: FocusEvent) => {
       const target = e.target as HTMLElement | null
-      if (!target || buttonRef.current?.contains(target)) return
+      if (!target || containerRef.current?.contains(target)) return
       if (typeof target.getBoundingClientRect !== 'function') return
       const rect = target.getBoundingClientRect()
       if (rect.width === 0 && rect.height === 0) return
-      triggerFleeFrom(
-        rect.left + rect.width / 2,
-        rect.top + rect.height / 2,
-      )
+      checkAndEvade(rect.left + rect.width / 2, rect.top + rect.height / 2)
     }
 
     window.addEventListener('pointerdown', onPointerDown, true)
-    window.addEventListener('focusin', onFocusOrKey, true)
+    window.addEventListener('focusin', onFocusIn, true)
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, true)
-      window.removeEventListener('focusin', onFocusOrKey, true)
+      window.removeEventListener('focusin', onFocusIn, true)
     }
-  }, [menuOpen, triggerFleeFrom])
+  }, [checkAndEvade, menuOpen])
+
+  const handleDragStart = () => {
+    isDraggingRef.current = true
+    stopFlightAnimations()
+  }
+
+  const handleDragEnd = () => {
+    const centerX = xMV.get() + TUNA_SIZE / 2
+    setBubbleOnLeft(centerX > viewport.vw * 0.45)
+    const resetId = window.setTimeout(() => {
+      isDraggingRef.current = false
+    }, 140)
+    timersRef.current.push(resetId)
+  }
+
+  const handleOpenMenu = () => {
+    if (isDraggingRef.current) return
+    setMenuOpen(true)
+  }
 
   const quickActions = [
-    {
-      label: 'Ask Tuna AI',
-      to: '/aicoach',
-      icon: Bot,
-    },
-    {
-      label: 'Guitar Tuner',
-      to: '/tuner',
-      icon: Mic,
-    },
-    {
-      label: 'Chord Library',
-      to: '/chords',
-      icon: Grid2x2,
-    },
-    {
-      label: 'Metronome',
-      to: '/metronome',
-      icon: Gauge,
-    },
-    {
-      label: 'Riff Vault',
-      to: '/vault',
-      icon: FolderHeart,
-    },
+    { label: 'Ask Tuna AI', to: '/aicoach', icon: Bot },
+    { label: 'Guitar Tuner', to: '/tuner', icon: Mic },
+    { label: 'Chord Library', to: '/chords', icon: Grid2x2 },
+    { label: 'Metronome', to: '/metronome', icon: Gauge },
+    { label: 'Riff Vault', to: '/vault', icon: FolderHeart },
   ].filter((item) => item.to !== location.pathname)
 
   return (
     <>
-      {/* Trailing Musical Sparks on Takeoff */}
+      {/* Viewport Drag Bounds */}
+      <div
+        ref={constraintsRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-3 md:inset-5 z-0"
+      />
+
+      {/* Musical Flight Trail Sparks */}
       <AnimatePresence>
-        {escapeSparks.map((spark) => (
+        {trailSparks.map((spark) => (
           <motion.span
             key={spark.id}
-            initial={{ x: spark.x, y: spark.y, opacity: 0.95, scale: 0.9 }}
+            initial={{ x: spark.x, y: spark.y, opacity: 0.92, scale: 0.9 }}
             animate={{
               x: spark.x + spark.dx,
               y: spark.y + spark.dy,
@@ -280,7 +316,7 @@ export function FloatingTunaMascot() {
               scale: 1.35,
             }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.55, ease: 'easeOut' }}
+            transition={{ duration: 0.62, ease: 'easeOut' }}
             aria-hidden="true"
             className="pointer-events-none fixed left-0 top-0 z-[58] font-bold text-amber text-sm select-none"
           >
@@ -289,81 +325,102 @@ export function FloatingTunaMascot() {
         ))}
       </AnimatePresence>
 
-      {/* Spring-Gliding Floating Tuna Companion (Active on EVERY route) */}
+      {/* Borderless, Draggable & Gracefully Evasive Floating Tuna Companion */}
       <motion.div
-        animate={{
-          x: currentPos.x,
-          y: currentPos.y,
-        }}
-        transition={{
-          type: 'spring',
-          stiffness: 240,
-          damping: 22,
-          mass: 0.85,
-        }}
-        className="fixed left-0 top-0 z-[59]"
+        ref={containerRef}
+        drag
+        dragConstraints={constraintsRef}
+        dragElastic={0.14}
+        dragMomentum
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+        style={{ x: xMV, y: yMV }}
+        whileDrag={{ scale: 1.07 }}
+        className="fixed left-0 top-0 z-[59] touch-none"
       >
-        {/* Contextual Speech Bubble anchored toward viewport interior */}
-        <AnimatePresence>
-          {bubble.showBubble && bubble.message && !menuOpen && (
-            <motion.div
-              key={bubble.eventNonce}
-              initial={{ opacity: 0, scale: 0.9, y: isBottomSide ? 8 : -8 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.92 }}
-              transition={MOTION_SPRINGS.bouncyTap}
-              className={`absolute w-56 rounded-2xl p-3 studio-card-elevated shadow-xl ${
-                isRightSide ? 'right-0' : 'left-0'
-              } ${isBottomSide ? 'bottom-16' : 'top-16'}`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <p className="text-xs leading-relaxed text-text-primary font-medium">
-                  {bubble.message}
-                </p>
-                <button
-                  type="button"
-                  onClick={dismissBubble}
-                  aria-label="Dismiss Tuna tip"
-                  className="shrink-0 rounded-full p-1 text-text-muted hover:text-text-primary hover:bg-surface-hover transition cursor-pointer"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <div className="relative">
+          {/* Non-Overlapping Speech Bubble Anchored Cleanly Beside 72px Tuna */}
+          <AnimatePresence>
+            {bubble.showBubble && bubble.message && !menuOpen && (
+              <motion.div
+                key={bubble.eventNonce}
+                initial={{ opacity: 0, scale: 0.9, y: 6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.92, y: 4 }}
+                transition={MOTION_SPRINGS.bouncyTap}
+                className={`absolute bottom-1 w-56 sm:w-64 rounded-2xl p-3 studio-card-elevated shadow-xl ${
+                  bubbleOnLeft ? 'right-[86px]' : 'left-[86px]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2.5">
+                  <p className="text-xs leading-relaxed text-text-primary font-medium">
+                    {bubble.message}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={dismissBubble}
+                    aria-label="Dismiss Tuna tip"
+                    className="shrink-0 rounded-full p-1 text-text-muted hover:text-text-primary hover:bg-surface-hover transition cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-        {/* Tactile Liquid Glass Mascot Trigger */}
-        <motion.button
-          ref={buttonRef}
-          type="button"
-          onClick={() => setMenuOpen(true)}
-          animate={{
-            rotate: flightTilt,
-            y: [0, -3.5, 0],
-          }}
-          transition={{
-            rotate: { type: 'spring', stiffness: 320, damping: 18 },
-            y: { duration: 2.8, repeat: Infinity, ease: 'easeInOut' },
-          }}
-          whileHover={{ scale: 1.07 }}
-          whileTap={{ scale: 0.93 }}
-          aria-label="Open Tuna Studio Assistant"
-          className="relative flex h-14 w-14 items-center justify-center rounded-full studio-card-elevated border border-amber/40 shadow-[0_12px_32px_rgba(245,158,11,0.22)] cursor-pointer group"
-        >
-          <span
-            aria-hidden="true"
-            className="absolute inset-0 rounded-full bg-amber/12 opacity-0 group-hover:opacity-100 transition-opacity"
-          />
-          <img
-            src="/tuna_bot.png"
-            alt="Tuna Bot"
-            className="h-9 w-9 object-contain select-none"
-          />
-          {bubble.showBubble && (
-            <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-amber border-2 border-canvas shadow-[0_0_8px_var(--ms-amber)]" />
-          )}
-        </motion.button>
+          {/* Friendly Waving "Hi! 👋" Sparkle Tag on Greetings */}
+          <AnimatePresence>
+            {bubble.showBubble &&
+              (bubble.mood === 'HAPPY' || bubble.mood === 'CHEER') &&
+              !menuOpen && (
+                <motion.span
+                  key={`hi-${bubble.eventNonce}`}
+                  initial={{ opacity: 0, scale: 0.7, y: 6 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.75, y: -6 }}
+                  transition={{ duration: 0.35 }}
+                  className="pointer-events-none absolute -top-4 -right-2 rounded-full liquid-glass-pill px-2 py-0.5 text-[10px] font-bold text-text-primary shadow-sm"
+                >
+                  Hi! 👋
+                </motion.span>
+              )}
+          </AnimatePresence>
+
+          {/* Pure 72px Borderless Character Button with Silky 3.6s Hover & Waving Tilt */}
+          <motion.button
+            type="button"
+            onClick={handleOpenMenu}
+            animate={{
+              rotate:
+                flightTilt !== 0
+                  ? flightTilt
+                  : bubble.showBubble
+                    ? [-4, 7, -3, 5, 0]
+                    : 0,
+              y: [0, -5, 0],
+            }}
+            transition={{
+              rotate: { duration: 0.85, ease: 'easeInOut' },
+              y: { duration: 3.6, repeat: Infinity, ease: 'easeInOut' },
+            }}
+            whileHover={{ scale: 1.07 }}
+            whileTap={{ scale: 0.94 }}
+            aria-label="Open Tuna Studio Assistant (drag to move)"
+            title="Drag to move • Click for quick tools"
+            className="relative flex h-[72px] w-[72px] items-center justify-center bg-transparent border-0 p-0 cursor-grab active:cursor-grabbing"
+          >
+            <img
+              src="/tuna_bot.png"
+              alt="Tuna Bot"
+              draggable={false}
+              className="h-[72px] w-[72px] object-contain select-none pointer-events-none drop-shadow-[0_14px_26px_rgba(229,154,60,0.40)]"
+            />
+            {bubble.showBubble && (
+              <span className="absolute top-1 right-1 h-2.5 w-2.5 rounded-full bg-amber shadow-[0_0_8px_var(--ms-amber)]" />
+            )}
+          </motion.button>
+        </div>
       </motion.div>
 
       {/* Viewport-Safe Quick Studio Modal via Portal */}
@@ -375,17 +432,14 @@ export function FloatingTunaMascot() {
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <TunaBotBadge
-                mood={bubble.mood}
-                sizeClass="h-12 w-12"
-              />
+              <TunaBotBadge mood={bubble.mood} sizeClass="h-12 w-12" />
               <div>
                 <h2 className="font-display text-lg font-bold text-text-primary flex items-center gap-1.5">
                   Tuna Studio Buddy
                   <Sparkles className="h-4 w-4 text-amber" />
                 </h2>
                 <p className="text-xs text-text-muted">
-                  Smart companion • Jump to any tool
+                  Drag me anywhere • Jump to any tool
                 </p>
               </div>
             </div>

@@ -12,7 +12,7 @@ interface ThemeTransitionOverlayProps {
   } | null
 }
 
-const SPARK_COUNT = 16
+const SPARK_COUNT = 20
 
 export function ThemeTransitionOverlay({ wave }: ThemeTransitionOverlayProps) {
   const sparks = useMemo(
@@ -44,11 +44,11 @@ export function ThemeTransitionOverlay({ wave }: ThemeTransitionOverlayProps) {
           transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
           className="pointer-events-none fixed inset-0 z-[120] overflow-hidden"
         >
-          {/* Primary Celestial Radial Shockwave */}
+          {/* Primary Celestial Iris Shockwave */}
           <motion.div
-            initial={{ scale: 0.04, opacity: 0.92 }}
-            animate={{ scale: 3.4, opacity: 0 }}
-            transition={{ duration: 0.88, ease: [0.16, 1, 0.3, 1] }}
+            initial={{ scale: 0.04, opacity: 0.95 }}
+            animate={{ scale: 3.6, opacity: 0 }}
+            transition={{ duration: 0.95, ease: [0.16, 1, 0.3, 1] }}
             style={{
               left: wave.x,
               top: wave.y,
@@ -58,17 +58,17 @@ export function ThemeTransitionOverlay({ wave }: ThemeTransitionOverlayProps) {
               marginTop: '-60vmax',
               background:
                 wave.toTheme === 'dark'
-                  ? 'radial-gradient(circle, rgba(245,158,11,0.34) 0%, rgba(18,18,24,0.42) 34%, rgba(9,9,11,0.0) 68%)'
-                  : 'radial-gradient(circle, rgba(255,237,179,0.58) 0%, rgba(125,211,252,0.34) 36%, rgba(248,249,250,0.0) 68%)',
+                  ? 'radial-gradient(circle, rgba(91,124,250,0.34) 0%, rgba(229,154,60,0.18) 24%, rgba(14,16,21,0.52) 48%, rgba(5,6,9,0) 72%)'
+                  : 'radial-gradient(circle, rgba(255,243,204,0.68) 0%, rgba(125,211,252,0.36) 34%, rgba(249,247,242,0.22) 55%, rgba(249,247,242,0) 74%)',
             }}
             className="absolute rounded-full gpu-layer"
           />
 
-          {/* Liquid Glass Prism Shockwave Ring */}
+          {/* Shimmering Prismatic Dispersion Rim */}
           <motion.div
-            initial={{ scale: 0.02, opacity: 0.85 }}
-            animate={{ scale: 2.9, opacity: 0 }}
-            transition={{ duration: 0.82, ease: [0.16, 1, 0.3, 1] }}
+            initial={{ scale: 0.02, opacity: 0.9 }}
+            animate={{ scale: 3.1, opacity: 0 }}
+            transition={{ duration: 0.86, ease: [0.16, 1, 0.3, 1] }}
             style={{
               left: wave.x,
               top: wave.y,
@@ -78,14 +78,34 @@ export function ThemeTransitionOverlay({ wave }: ThemeTransitionOverlayProps) {
               marginTop: '-50vmax',
               borderColor:
                 wave.toTheme === 'dark'
-                  ? 'rgba(245, 158, 11, 0.55)'
-                  : 'rgba(56, 189, 248, 0.65)',
+                  ? 'rgba(229, 154, 60, 0.65)'
+                  : 'rgba(56, 189, 248, 0.72)',
               boxShadow:
                 wave.toTheme === 'dark'
-                  ? '0 0 48px rgba(245, 158, 11, 0.45)'
-                  : '0 0 48px rgba(251, 191, 36, 0.55)',
+                  ? '0 0 64px rgba(91, 124, 250, 0.45), inset 0 0 38px rgba(229, 154, 60, 0.35)'
+                  : '0 0 64px rgba(251, 191, 36, 0.6), inset 0 0 38px rgba(91, 124, 250, 0.32)',
             }}
             className="absolute rounded-full border-2 gpu-layer"
+          />
+
+          {/* Secondary Outer Iris Aperture Ring */}
+          <motion.div
+            initial={{ scale: 0.01, opacity: 0.75 }}
+            animate={{ scale: 2.35, opacity: 0 }}
+            transition={{ delay: 0.06, duration: 0.78, ease: [0.16, 1, 0.3, 1] }}
+            style={{
+              left: wave.x,
+              top: wave.y,
+              width: '85vmax',
+              height: '85vmax',
+              marginLeft: '-42.5vmax',
+              marginTop: '-42.5vmax',
+              borderColor:
+                wave.toTheme === 'dark'
+                  ? 'rgba(52, 199, 138, 0.45)'
+                  : 'rgba(217, 119, 6, 0.5)',
+            }}
+            className="absolute rounded-full border gpu-layer"
           />
 
           {/* Shimmering Celestial / Golden Particles */}

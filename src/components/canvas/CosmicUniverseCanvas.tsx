@@ -11,10 +11,29 @@ interface DustMote {
   y: number
   vx: number
   vy: number
+  baseVx: number
+  baseVy: number
   radius: number
   alpha: number
   phase: number
-  hue: 'amber' | 'sky'
+  hue: 'amber' | 'indigo' | 'emerald'
+}
+
+type MotifKind = 'guitar' | 'pick' | 'treble' | 'beamed' | 'single'
+
+interface FloatingMotif {
+  kind: MotifKind
+  x: number
+  y: number
+  vx: number
+  vy: number
+  baseVx: number
+  baseVy: number
+  angle: number
+  spin: number
+  scale: number
+  phase: number
+  hue: 'amber' | 'indigo'
 }
 
 interface SoundRipple {
@@ -23,6 +42,7 @@ interface SoundRipple {
   radius: number
   maxRadius: number
   alpha: number
+  tone: 'amber' | 'indigo' | 'emerald'
 }
 
 interface MusicSpark {
@@ -39,10 +59,138 @@ interface MusicSpark {
 interface TrailPoint {
   x: number
   y: number
+  speed: number
   age: number
 }
 
 const MUSICAL_GLYPHS: readonly ('♪' | '♫')[] = ['♪', '♫']
+const MOTIF_KINDS: readonly MotifKind[] = [
+  'guitar',
+  'pick',
+  'treble',
+  'beamed',
+  'single',
+]
+
+function drawGuitarVector(
+  ctx: CanvasRenderingContext2D,
+  strokeColor: string,
+  fillColor: string,
+) {
+  ctx.strokeStyle = strokeColor
+  ctx.fillStyle = fillColor
+  ctx.lineWidth = 1.6
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+
+  // Acoustic body silhouette (upper bout -> waist -> lower bout)
+  ctx.beginPath()
+  ctx.moveTo(0, -14)
+  ctx.bezierCurveTo(13, -14, 15, -2, 8, 3)
+  ctx.bezierCurveTo(18, 9, 19, 26, 0, 26)
+  ctx.bezierCurveTo(-19, 26, -18, 9, -8, 3)
+  ctx.bezierCurveTo(-15, -2, -13, -14, 0, -14)
+  ctx.closePath()
+  ctx.fill()
+  ctx.stroke()
+
+  // Soundhole
+  ctx.beginPath()
+  ctx.arc(0, 1, 4.4, 0, Math.PI * 2)
+  ctx.stroke()
+
+  // Bridge
+  ctx.beginPath()
+  ctx.moveTo(-5.5, 14)
+  ctx.lineTo(5.5, 14)
+  ctx.stroke()
+
+  // Neck + Headstock
+  ctx.beginPath()
+  ctx.rect(-2.4, -36, 4.8, 22)
+  ctx.stroke()
+
+  ctx.beginPath()
+  ctx.roundRect(-4.2, -45, 8.4, 9, 2)
+  ctx.fill()
+  ctx.stroke()
+}
+
+function drawPickVector(
+  ctx: CanvasRenderingContext2D,
+  strokeColor: string,
+  fillColor: string,
+) {
+  ctx.strokeStyle = strokeColor
+  ctx.fillStyle = fillColor
+  ctx.lineWidth = 1.6
+
+  ctx.beginPath()
+  ctx.moveTo(0, 15)
+  ctx.bezierCurveTo(-12, 5, -14, -10, 0, -13)
+  ctx.bezierCurveTo(14, -10, 12, 5, 0, 15)
+  ctx.closePath()
+  ctx.fill()
+  ctx.stroke()
+
+  // Subtle inner rim
+  ctx.beginPath()
+  ctx.arc(0, -2, 4.5, 0.2, Math.PI - 0.2)
+  ctx.stroke()
+}
+
+function drawMotif(
+  ctx: CanvasRenderingContext2D,
+  motif: FloatingMotif,
+  dark: boolean,
+  proximityBoost: number,
+) {
+  const baseAlpha = 0.28 + proximityBoost * 0.22 // ~70% transparent at rest
+  const strokeColor =
+    motif.hue === 'amber'
+      ? dark
+        ? '#E59A3C'
+        : '#B45309'
+      : dark
+        ? '#7D96FF'
+        : '#3B82F6'
+  const fillColor =
+    motif.hue === 'amber'
+      ? dark
+        ? 'rgba(229, 154, 60, 0.10)'
+        : 'rgba(217, 119, 6, 0.10)'
+      : dark
+        ? 'rgba(91, 124, 250, 0.10)'
+        : 'rgba(59, 130, 246, 0.08)'
+
+  ctx.save()
+  ctx.translate(motif.x, motif.y)
+  ctx.rotate(motif.angle)
+  ctx.scale(motif.scale, motif.scale)
+  ctx.globalAlpha = Math.min(0.54, baseAlpha)
+
+  if (motif.kind === 'guitar') {
+    drawGuitarVector(ctx, strokeColor, fillColor)
+  } else if (motif.kind === 'pick') {
+    drawPickVector(ctx, strokeColor, fillColor)
+  } else {
+    ctx.fillStyle = strokeColor
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    if (motif.kind === 'treble') {
+      ctx.font = '600 34px Georgia, serif'
+      ctx.fillText('𝄞', 0, 0)
+    } else if (motif.kind === 'beamed') {
+      ctx.font = '700 26px system-ui, -apple-system, sans-serif'
+      ctx.fillText('♫', 0, 0)
+    } else {
+      ctx.font = '700 26px system-ui, -apple-system, sans-serif'
+      ctx.fillText('♪', 0, 0)
+    }
+  }
+
+  ctx.restore()
+}
 
 export function CosmicUniverseCanvas({
   interactive = true,
@@ -76,6 +224,9 @@ export function CosmicUniverseCanvas({
     const pointer = {
       x: width * 0.5,
       y: height * 0.45,
+      lastX: width * 0.5,
+      lastY: height * 0.45,
+      speed: 0,
       active: false,
     }
 
@@ -83,25 +234,52 @@ export function CosmicUniverseCanvas({
     const sparks: MusicSpark[] = []
     const trail: TrailPoint[] = []
 
-    const computeMoteCount = (w: number, h: number) => {
-      if (reducedMotion) return 20
-      return Math.min(68, Math.max(28, Math.floor((w * h) / 28000)))
-    }
-
     let motes: DustMote[] = []
+    let motifs: FloatingMotif[] = []
 
-    const initMotes = () => {
-      const count = computeMoteCount(width, height)
-      motes = Array.from({ length: count }, (_, idx) => ({
-        x: Math.random() * width,
-        y: Math.random() * height,
-        vx: (Math.random() - 0.5) * 0.28,
-        vy: (Math.random() - 0.5) * 0.24 - 0.04,
-        radius: 1.1 + Math.random() * 2.1,
-        alpha: 0.25 + Math.random() * 0.5,
-        phase: Math.random() * Math.PI * 2,
-        hue: idx % 5 === 0 ? 'sky' : 'amber',
-      }))
+    const initScene = () => {
+      const moteCount = reducedMotion
+        ? 20
+        : Math.min(64, Math.max(28, Math.floor((width * height) / 28000)))
+      motes = Array.from({ length: moteCount }, (_, idx) => {
+        const bvx = (Math.random() - 0.5) * 0.22
+        const bvy = (Math.random() - 0.5) * 0.18 - 0.03
+        return {
+          x: Math.random() * width,
+          y: Math.random() * height,
+          vx: bvx,
+          vy: bvy,
+          baseVx: bvx,
+          baseVy: bvy,
+          radius: 1.1 + Math.random() * 1.9,
+          alpha: 0.22 + Math.random() * 0.42,
+          phase: Math.random() * Math.PI * 2,
+          hue: idx % 7 === 0 ? 'emerald' : idx % 3 === 0 ? 'indigo' : 'amber',
+        }
+      })
+
+      const motifCount = reducedMotion
+        ? 8
+        : Math.min(18, Math.max(10, Math.floor((width * height) / 92000)))
+      motifs = Array.from({ length: motifCount }, (_, idx) => {
+        const bvx = (Math.random() - 0.5) * 0.18
+        const bvy = -0.06 - Math.random() * 0.12
+        const depthFar = idx % 2 === 0
+        return {
+          kind: MOTIF_KINDS[idx % MOTIF_KINDS.length],
+          x: Math.random() * width,
+          y: Math.random() * height,
+          vx: bvx,
+          vy: bvy,
+          baseVx: bvx,
+          baseVy: bvy,
+          angle: (Math.random() - 0.5) * 0.6,
+          spin: (Math.random() - 0.5) * 0.004,
+          scale: depthFar ? 0.72 + Math.random() * 0.18 : 0.95 + Math.random() * 0.24,
+          phase: Math.random() * Math.PI * 2,
+          hue: idx % 3 === 0 ? 'indigo' : 'amber',
+        }
+      })
     }
 
     const resize = () => {
@@ -114,63 +292,88 @@ export function CosmicUniverseCanvas({
       canvas.style.height = `${height}px`
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       if (motes.length === 0) {
-        initMotes()
+        initScene()
       }
     }
 
     resize()
-    initMotes()
+    initScene()
 
     const spawnTapBurst = (x: number, y: number) => {
       ripples.push(
-        { x, y, radius: 10, maxRadius: 195, alpha: 0.52 },
-        { x, y, radius: 2, maxRadius: 120, alpha: 0.36 },
+        { x, y, radius: 8, maxRadius: 235, alpha: 0.48, tone: 'amber' },
+        { x, y, radius: 2, maxRadius: 165, alpha: 0.36, tone: 'indigo' },
+        { x, y, radius: 1, maxRadius: 105, alpha: 0.32, tone: 'emerald' },
       )
 
       for (let i = 0; i < 4; i++) {
-        const angle = (Math.PI * 2 * i) / 4 + Math.random() * 0.7
-        const speed = 1.2 + Math.random() * 1.6
+        const angle = (Math.PI * 2 * i) / 4 + Math.random() * 0.65
+        const speed = 1.2 + Math.random() * 1.4
         sparks.push({
           x,
           y,
           vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed - 1.1,
+          vy: Math.sin(angle) * speed - 1.05,
           life: 0,
-          maxLife: 48 + Math.random() * 18,
+          maxLife: 54 + Math.random() * 16,
           glyph: MUSICAL_GLYPHS[i % MUSICAL_GLYPHS.length],
-          size: 13 + Math.random() * 5,
+          size: 13 + Math.random() * 4,
         })
       }
 
-      // Gentle radial repulsion on nearby dust motes
       for (const mote of motes) {
         const dx = mote.x - x
         const dy = mote.y - y
         const dist = Math.hypot(dx, dy)
-        if (dist > 1 && dist < 170) {
-          const force = ((170 - dist) / 170) * 1.4
+        if (dist > 1 && dist < 200) {
+          const force = ((200 - dist) / 200) * 1.6
           mote.vx += (dx / dist) * force
           mote.vy += (dy / dist) * force
         }
       }
 
-      if (ripples.length > 10) ripples.splice(0, ripples.length - 10)
-      if (sparks.length > 24) sparks.splice(0, sparks.length - 24)
+      for (const motif of motifs) {
+        const dx = motif.x - x
+        const dy = motif.y - y
+        const dist = Math.hypot(dx, dy)
+        if (dist > 1 && dist < 240) {
+          const force = ((240 - dist) / 240) * 1.1
+          motif.vx += (dx / dist) * force
+          motif.vy += (dy / dist) * force
+        }
+      }
+
+      if (ripples.length > 15) ripples.splice(0, ripples.length - 15)
+      if (sparks.length > 28) sparks.splice(0, sparks.length - 28)
     }
 
     const onPointerMove = (e: PointerEvent) => {
       if (!interactive) return
+      const dx = e.clientX - pointer.lastX
+      const dy = e.clientY - pointer.lastY
+      const instantSpeed = Math.min(48, Math.hypot(dx, dy))
+      pointer.lastX = e.clientX
+      pointer.lastY = e.clientY
       pointer.x = e.clientX
       pointer.y = e.clientY
+      pointer.speed = pointer.speed * 0.6 + instantSpeed * 0.4
       pointer.active = true
-      trail.push({ x: e.clientX, y: e.clientY, age: 0 })
-      if (trail.length > 18) trail.shift()
+
+      trail.push({
+        x: e.clientX,
+        y: e.clientY,
+        speed: pointer.speed,
+        age: 0,
+      })
+      if (trail.length > 22) trail.shift()
     }
 
     const onPointerDown = (e: PointerEvent) => {
       if (!interactive) return
       pointer.x = e.clientX
       pointer.y = e.clientY
+      pointer.lastX = e.clientX
+      pointer.lastY = e.clientY
       pointer.active = true
       if (!reducedMotion) {
         spawnTapBurst(e.clientX, e.clientY)
@@ -181,27 +384,27 @@ export function CosmicUniverseCanvas({
       pointer.active = false
     }
 
-    const drawStaticBackdrop = () => {
+    const drawAtmosphericWash = () => {
       const dark = isDarkRef.current
       ctx.clearRect(0, 0, width, height)
 
-      // Subtle atmospheric gradient wash
+      // Clean deep nocturnal gradient (no muddy yellow center haze)
       const grad = ctx.createRadialGradient(
-        width * 0.55,
-        height * 0.25,
-        40,
+        width * 0.72,
+        height * 0.18,
+        30,
         width * 0.5,
         height * 0.5,
-        Math.max(width, height) * 0.78,
+        Math.max(width, height) * 0.85,
       )
       if (dark) {
-        grad.addColorStop(0, 'rgba(245, 158, 11, 0.08)')
-        grad.addColorStop(0.55, 'rgba(56, 189, 248, 0.03)')
-        grad.addColorStop(1, 'rgba(9, 9, 11, 0)')
+        grad.addColorStop(0, 'rgba(91, 124, 250, 0.055)')
+        grad.addColorStop(0.55, 'rgba(14, 16, 21, 0.03)')
+        grad.addColorStop(1, 'rgba(5, 6, 9, 0)')
       } else {
-        grad.addColorStop(0, 'rgba(217, 119, 6, 0.09)')
-        grad.addColorStop(0.5, 'rgba(56, 189, 248, 0.06)')
-        grad.addColorStop(1, 'rgba(247, 242, 231, 0)')
+        grad.addColorStop(0, 'rgba(217, 119, 6, 0.065)')
+        grad.addColorStop(0.5, 'rgba(91, 124, 250, 0.04)')
+        grad.addColorStop(1, 'rgba(249, 247, 242, 0)')
       }
       ctx.fillStyle = grad
       ctx.fillRect(0, 0, width, height)
@@ -215,59 +418,106 @@ export function CosmicUniverseCanvas({
       const dtScale = Math.min(2.2, Math.max(0.4, rawDt / 16.67))
       const dark = isDarkRef.current
 
-      drawStaticBackdrop()
+      drawAtmosphericWash()
 
-      // Soft harmonic sine waves across viewport
-      const waveCount = 2
-      for (let w = 0; w < waveCount; w++) {
+      // Undulating acoustic wave strings across background
+      for (let w = 0; w < 3; w++) {
         ctx.beginPath()
-        const baseY = height * (0.34 + w * 0.34)
-        const amp = 18 + w * 10
-        const speed = now * (0.00045 + w * 0.00018)
-        for (let x = 0; x <= width; x += 36) {
+        const baseY = height * (0.26 + w * 0.24)
+        const amp = 14 + w * 7
+        const speed = now * (0.00038 + w * 0.00014)
+        for (let x = 0; x <= width; x += 32) {
           const y =
             baseY +
-            Math.sin(x * 0.0042 + speed) * amp +
-            Math.cos(x * 0.0021 - speed * 0.7) * 9
+            Math.sin(x * 0.0038 + speed) * amp +
+            Math.cos(x * 0.0019 - speed * 0.7) * 7
           if (x === 0) ctx.moveTo(x, y)
           else ctx.lineTo(x, y)
         }
         ctx.strokeStyle = dark
-          ? w === 0
-            ? 'rgba(245, 158, 11, 0.06)'
-            : 'rgba(56, 189, 248, 0.045)'
-          : w === 0
-            ? 'rgba(217, 119, 6, 0.08)'
-            : 'rgba(14, 165, 233, 0.06)'
-        ctx.lineWidth = 1.25
+          ? w === 1
+            ? 'rgba(91, 124, 250, 0.06)'
+            : 'rgba(229, 154, 60, 0.05)'
+          : w === 1
+            ? 'rgba(91, 124, 250, 0.075)'
+            : 'rgba(217, 119, 6, 0.07)'
+        ctx.lineWidth = 1.15
         ctx.stroke()
       }
 
-      // Trailing harmonic ribbon behind cursor/touch
+      // 70%-Transparent Floating Guitar & Music Motifs
+      for (const motif of motifs) {
+        motif.phase += 0.012 * dtScale
+        let proximityBoost = 0
+
+        if (!reducedMotion) {
+          if (interactive && pointer.active) {
+            const dx = pointer.x - motif.x
+            const dy = pointer.y - motif.y
+            const dist = Math.hypot(dx, dy)
+            if (dist < 210) {
+              proximityBoost = 1 - dist / 210
+              // Gentle tangential swirl along cursor wave
+              motif.vx += (-dy / (dist + 20)) * 0.018 * proximityBoost * dtScale
+              motif.vy += (dx / (dist + 20)) * 0.018 * proximityBoost * dtScale
+            }
+          }
+
+          motif.vx += (motif.baseVx - motif.vx) * 0.02 * dtScale
+          motif.vy += (motif.baseVy - motif.vy) * 0.02 * dtScale
+          motif.x += motif.vx * dtScale
+          motif.y += (motif.vy + Math.sin(motif.phase) * 0.08) * dtScale
+          motif.angle += motif.spin * dtScale
+
+          if (motif.x < -50) motif.x = width + 50
+          else if (motif.x > width + 50) motif.x = -50
+          if (motif.y < -55) motif.y = height + 55
+          else if (motif.y > height + 55) motif.y = -55
+        }
+
+        drawMotif(ctx, motif, dark, proximityBoost)
+      }
+
+      // Velocity-reactive harmonic cursor ribbon
       if (interactive && trail.length > 2) {
         for (let i = 0; i < trail.length - 1; i++) {
           const p1 = trail[i]
           const p2 = trail[i + 1]
           p1.age += dtScale
           const progress = i / trail.length
-          const alpha = Math.max(0, (1 - p1.age / 24) * progress * 0.36)
+          const velocityGlow = 1 + Math.min(1.4, p1.speed / 22)
+          const alpha = Math.max(
+            0,
+            (1 - p1.age / 26) * progress * 0.36 * velocityGlow,
+          )
           if (alpha <= 0.01) continue
+
           ctx.beginPath()
           ctx.moveTo(p1.x, p1.y)
           ctx.lineTo(p2.x, p2.y)
           ctx.strokeStyle = dark
-            ? `rgba(251, 191, 36, ${alpha.toFixed(3)})`
-            : `rgba(217, 119, 6, ${(alpha * 0.9).toFixed(3)})`
-          ctx.lineWidth = 1.2 + progress * 2.2
+            ? `rgba(229, 154, 60, ${Math.min(0.58, alpha).toFixed(3)})`
+            : `rgba(217, 119, 6, ${Math.min(0.48, alpha * 0.85).toFixed(3)})`
+          ctx.lineWidth = (1.1 + progress * 2.1) * (0.85 + velocityGlow * 0.22)
+          ctx.lineCap = 'round'
+          ctx.stroke()
+
+          ctx.beginPath()
+          ctx.moveTo(p1.x + Math.sin(i * 0.6) * 4, p1.y - 3)
+          ctx.lineTo(p2.x + Math.sin((i + 1) * 0.6) * 4, p2.y - 3)
+          ctx.strokeStyle = dark
+            ? `rgba(91, 124, 250, ${(alpha * 0.45).toFixed(3)})`
+            : `rgba(59, 130, 246, ${(alpha * 0.35).toFixed(3)})`
+          ctx.lineWidth = 0.85 + progress
           ctx.lineCap = 'round'
           ctx.stroke()
         }
-        while (trail.length > 0 && trail[0].age > 24) {
+        while (trail.length > 0 && trail[0].age > 26) {
           trail.shift()
         }
       }
 
-      // Update & draw dust motes with gravity-well attraction toward pointer
+      // Dust motes + constellation threads
       const linkDist = 115
       for (let i = 0; i < motes.length; i++) {
         const m = motes[i]
@@ -278,19 +528,15 @@ export function CosmicUniverseCanvas({
             const dx = pointer.x - m.x
             const dy = pointer.y - m.y
             const dist = Math.hypot(dx, dy)
-            if (dist > 28 && dist < 210) {
+            if (dist > 26 && dist < 210) {
               const pull = ((210 - dist) / 210) * 0.032 * dtScale
               m.vx += (dx / dist) * pull
               m.vy += (dy / dist) * pull
             }
           }
 
-          // Velocity damping toward calm ambient drift
-          m.vx *= 0.985
-          m.vy *= 0.985
-          if (Math.abs(m.vx) < 0.08) m.vx += Math.cos(m.phase) * 0.004
-          if (Math.abs(m.vy) < 0.08) m.vy += Math.sin(m.phase) * 0.004
-
+          m.vx += (m.baseVx - m.vx) * 0.024 * dtScale
+          m.vy += (m.baseVy - m.vy) * 0.024 * dtScale
           m.x += m.vx * dtScale
           m.y += m.vy * dtScale
 
@@ -300,22 +546,24 @@ export function CosmicUniverseCanvas({
           else if (m.y > height + 20) m.y = -20
         }
 
-        const pulseAlpha =
-          m.alpha * (0.72 + 0.28 * Math.sin(m.phase))
+        const pulseAlpha = m.alpha * (0.72 + 0.28 * Math.sin(m.phase))
         ctx.beginPath()
         ctx.arc(m.x, m.y, m.radius, 0, Math.PI * 2)
         if (m.hue === 'amber') {
           ctx.fillStyle = dark
-            ? `rgba(245, 158, 11, ${pulseAlpha.toFixed(3)})`
+            ? `rgba(229, 154, 60, ${pulseAlpha.toFixed(3)})`
             : `rgba(217, 119, 6, ${(pulseAlpha * 0.85).toFixed(3)})`
+        } else if (m.hue === 'emerald') {
+          ctx.fillStyle = dark
+            ? `rgba(52, 199, 138, ${(pulseAlpha * 0.72).toFixed(3)})`
+            : `rgba(22, 163, 74, ${(pulseAlpha * 0.58).toFixed(3)})`
         } else {
           ctx.fillStyle = dark
-            ? `rgba(56, 189, 248, ${(pulseAlpha * 0.78).toFixed(3)})`
-            : `rgba(14, 165, 233, ${(pulseAlpha * 0.65).toFixed(3)})`
+            ? `rgba(91, 124, 250, ${(pulseAlpha * 0.72).toFixed(3)})`
+            : `rgba(59, 130, 246, ${(pulseAlpha * 0.55).toFixed(3)})`
         }
         ctx.fill()
 
-        // Connect neighboring constellation threads
         for (let j = i + 1; j < motes.length; j++) {
           const other = motes[j]
           const dx = m.x - other.x
@@ -327,36 +575,18 @@ export function CosmicUniverseCanvas({
             ctx.moveTo(m.x, m.y)
             ctx.lineTo(other.x, other.y)
             ctx.strokeStyle = dark
-              ? `rgba(245, 158, 11, ${(strength * 0.14).toFixed(3)})`
-              : `rgba(217, 119, 6, ${(strength * 0.12).toFixed(3)})`
-            ctx.lineWidth = 0.8
-            ctx.stroke()
-          }
-        }
-
-        // Dynamic gravity web line to cursor
-        if (interactive && pointer.active) {
-          const pdx = m.x - pointer.x
-          const pdy = m.y - pointer.y
-          const pDist = Math.hypot(pdx, pdy)
-          if (pDist < 155) {
-            const strength = 1 - pDist / 155
-            ctx.beginPath()
-            ctx.moveTo(m.x, m.y)
-            ctx.lineTo(pointer.x, pointer.y)
-            ctx.strokeStyle = dark
-              ? `rgba(251, 191, 36, ${(strength * 0.24).toFixed(3)})`
-              : `rgba(14, 165, 233, ${(strength * 0.2).toFixed(3)})`
-            ctx.lineWidth = 0.9
+              ? `rgba(229, 154, 60, ${(strength * 0.11).toFixed(3)})`
+              : `rgba(217, 119, 6, ${(strength * 0.1).toFixed(3)})`
+            ctx.lineWidth = 0.75
             ctx.stroke()
           }
         }
       }
 
-      // Concentric soundwave ripples
+      // Multi-ring refractive acoustic shockwaves
       for (let r = ripples.length - 1; r >= 0; r--) {
         const rip = ripples[r]
-        rip.radius += 3.2 * dtScale
+        rip.radius += 3.3 * dtScale
         const progress = rip.radius / rip.maxRadius
         const alpha = Math.max(0, rip.alpha * (1 - progress))
         if (progress >= 1 || alpha <= 0.01) {
@@ -365,10 +595,20 @@ export function CosmicUniverseCanvas({
         }
         ctx.beginPath()
         ctx.arc(rip.x, rip.y, rip.radius, 0, Math.PI * 2)
-        ctx.strokeStyle = dark
-          ? `rgba(251, 191, 36, ${alpha.toFixed(3)})`
-          : `rgba(217, 119, 6, ${(alpha * 0.95).toFixed(3)})`
-        ctx.lineWidth = 1.6 * (1 - progress * 0.5)
+        if (rip.tone === 'amber') {
+          ctx.strokeStyle = dark
+            ? `rgba(229, 154, 60, ${alpha.toFixed(3)})`
+            : `rgba(217, 119, 6, ${alpha.toFixed(3)})`
+        } else if (rip.tone === 'emerald') {
+          ctx.strokeStyle = dark
+            ? `rgba(52, 199, 138, ${alpha.toFixed(3)})`
+            : `rgba(22, 163, 74, ${alpha.toFixed(3)})`
+        } else {
+          ctx.strokeStyle = dark
+            ? `rgba(91, 124, 250, ${alpha.toFixed(3)})`
+            : `rgba(59, 130, 246, ${alpha.toFixed(3)})`
+        }
+        ctx.lineWidth = 1.65 * (1 - progress * 0.5)
         ctx.stroke()
       }
 
@@ -378,8 +618,8 @@ export function CosmicUniverseCanvas({
         sp.life += dtScale
         sp.x += sp.vx * dtScale
         sp.y += sp.vy * dtScale
-        sp.vy -= 0.015 * dtScale
-        sp.vx *= 0.98
+        sp.vy -= 0.014 * dtScale
+        sp.vx *= 0.982
         const ratio = 1 - sp.life / sp.maxLife
         if (ratio <= 0.02) {
           sparks.splice(s, 1)
@@ -388,7 +628,7 @@ export function CosmicUniverseCanvas({
         ctx.save()
         ctx.font = `600 ${Math.round(sp.size)}px system-ui, -apple-system, sans-serif`
         ctx.fillStyle = dark
-          ? `rgba(251, 191, 36, ${(ratio * 0.85).toFixed(3)})`
+          ? `rgba(229, 154, 60, ${(ratio * 0.86).toFixed(3)})`
           : `rgba(217, 119, 6, ${(ratio * 0.85).toFixed(3)})`
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'

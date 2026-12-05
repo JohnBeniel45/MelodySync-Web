@@ -1,5 +1,6 @@
 import {
   Check,
+  ChevronDown,
   FolderPlus,
   Play,
   RotateCcw,
@@ -274,6 +275,7 @@ export function TunaAiPage() {
           <button
             type="button"
             onClick={() => setModelModalOpen(true)}
+            aria-label="Switch AI Coach model"
             className="inline-flex items-center gap-2 rounded-full liquid-glass-pill px-3.5 py-1.5 text-xs font-semibold text-text-primary hover:bg-surface-hover transition cursor-pointer"
           >
             <Sparkles className="h-3.5 w-3.5 text-amber" />
@@ -292,6 +294,7 @@ export function TunaAiPage() {
               )}
               {activeModel.status}
             </span>
+            <ChevronDown className="h-3.5 w-3.5 text-text-muted" />
           </button>
 
           <button

@@ -10,12 +10,16 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StudioCard, StudioModal } from '../components/ui/StudioPrimitives'
+import {
+  STRUMMING_PATTERNS,
+  type StrummingPattern,
+} from '../data/strummingPatterns'
 import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../hooks/useToast'
 import { useTunaBuddy } from '../hooks/useTunaBuddy'
 import { TUNING_PRESETS, vaultService } from '../services/vaultService'
 import type { RiffIdea } from '../types/melodysync'
-import { playChordProgression } from '../utils/chordParser'
+import { playChordProgressionWithPattern } from '../utils/chordParser'
 
 interface RiffFormState {
   title: string
@@ -45,6 +49,9 @@ export function VaultPage() {
   const [riffs, setRiffs] = useState<RiffIdea[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [playingId, setPlayingId] = useState<string | null>(null)
+  const [selectedPattern, setSelectedPattern] = useState<StrummingPattern>(
+    STRUMMING_PATTERNS[1],
+  )
 
   const [editorOpen, setEditorOpen] = useState(false)
   const [editingRiffId, setEditingRiffId] = useState<string | null>(null)
@@ -98,17 +105,21 @@ export function VaultPage() {
       }
       cancelPlaybackRef.current?.()
       setPlayingId(riff.id)
-      const cancelFn = playChordProgression(riff.progression, {
-        bpm: riff.tempoBpm || 96,
-        referencePitchHz,
-        onComplete: () => {
-          setPlayingId(null)
-          cancelPlaybackRef.current = null
+      const cancelFn = playChordProgressionWithPattern(
+        riff.progression,
+        selectedPattern,
+        {
+          bpm: riff.tempoBpm || selectedPattern.bpmDefault,
+          referencePitchHz,
+          onComplete: () => {
+            setPlayingId(null)
+            cancelPlaybackRef.current = null
+          },
         },
-      })
+      )
       cancelPlaybackRef.current = cancelFn
     },
-    [playingId, referencePitchHz],
+    [playingId, referencePitchHz, selectedPattern],
   )
 
   const openCreateModal = useCallback(() => {
@@ -209,7 +220,27 @@ export function VaultPage() {
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-1 rounded-full liquid-glass-pill p-1">
+            {STRUMMING_PATTERNS.map((pat) => {
+              const active = pat.id === selectedPattern.id
+              return (
+                <button
+                  key={pat.id}
+                  type="button"
+                  onClick={() => setSelectedPattern(pat)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                    active
+                      ? 'bg-amber text-[#09090B]'
+                      : 'text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  {pat.shortLabel}
+                </button>
+              )
+            })}
+          </div>
+
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-text-muted" />
             <input

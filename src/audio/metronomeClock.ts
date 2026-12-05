@@ -5,17 +5,17 @@ export const MIN_METRONOME_BPM = 40
 export const MAX_METRONOME_BPM = 240
 
 export const STANDARD_TIME_SIGNATURES: TimeSignature[] = [
-  { beatsPerBar: 1, noteValue: 4, label: '1/4' },
-  { beatsPerBar: 2, noteValue: 4, label: '2/4' },
-  { beatsPerBar: 3, noteValue: 4, label: '3/4' },
   { beatsPerBar: 4, noteValue: 4, label: '4/4' },
-  { beatsPerBar: 5, noteValue: 4, label: '5/4' },
-  { beatsPerBar: 7, noteValue: 4, label: '7/4' },
-  { beatsPerBar: 5, noteValue: 8, label: '5/8' },
+  { beatsPerBar: 3, noteValue: 4, label: '3/4' },
+  { beatsPerBar: 2, noteValue: 4, label: '2/4' },
   { beatsPerBar: 6, noteValue: 8, label: '6/8' },
+  { beatsPerBar: 5, noteValue: 4, label: '5/4' },
   { beatsPerBar: 7, noteValue: 8, label: '7/8' },
   { beatsPerBar: 9, noteValue: 8, label: '9/8' },
   { beatsPerBar: 12, noteValue: 8, label: '12/8' },
+  { beatsPerBar: 3, noteValue: 8, label: '3/8' },
+  { beatsPerBar: 2, noteValue: 2, label: '2/2' },
+  { beatsPerBar: 1, noteValue: 4, label: '1/4' },
 ]
 
 export function clampBpm(bpm: number): number {
@@ -78,7 +78,7 @@ export class MetronomeClock {
 
   private isPlaying = false
   private bpm = 120
-  private timeSignature: TimeSignature = STANDARD_TIME_SIGNATURES[3] // 4/4
+  private timeSignature: TimeSignature = STANDARD_TIME_SIGNATURES[0] // 4/4
   private currentBeat = 0
   private nextNoteTime = 0
 

@@ -14,20 +14,12 @@ import { useTunaBuddy } from '../hooks/useTunaBuddy'
 import type { TimeSignature } from '../types/melodysync'
 import { MOTION_SPRINGS } from '../utils/designTokens'
 
-const TEMPO_PRESETS = [
-  { label: 'Largo', bpm: 56 },
-  { label: 'Andante', bpm: 76 },
-  { label: 'Moderato', bpm: 104 },
-  { label: 'Allegro', bpm: 128 },
-  { label: 'Presto', bpm: 168 },
-] as const
-
 export function MetronomePage() {
   const { react } = useTunaBuddy()
 
   const [bpm, setBpm] = useState(112)
   const [timeSignature, setTimeSignature] = useState<TimeSignature>(
-    STANDARD_TIME_SIGNATURES[3] ?? STANDARD_TIME_SIGNATURES[0],
+    STANDARD_TIME_SIGNATURES[0],
   )
   const [isPlaying, setIsPlaying] = useState(false)
   const [activeBeatIdx, setActiveBeatIdx] = useState(0)
@@ -41,7 +33,7 @@ export function MetronomePage() {
     tapTrackerRef.current = new TapTempoTracker()
     const clock = new MetronomeClock({
       bpm: 112,
-      timeSignature: STANDARD_TIME_SIGNATURES[3] ?? STANDARD_TIME_SIGNATURES[0],
+      timeSignature: STANDARD_TIME_SIGNATURES[0],
       onBeat: (event) => {
         setActiveBeatIdx(event.beatIndex)
         setIsAccentBeat(event.isAccent)
@@ -56,11 +48,17 @@ export function MetronomePage() {
     }
   }, [])
 
-  const updateBpm = useCallback((nextRaw: number) => {
-    const clamped = clampBpm(nextRaw)
-    setBpm(clamped)
-    clockRef.current?.setBpm(clamped)
-  }, [])
+  const updateBpm = useCallback(
+    (nextRaw: number) => {
+      const clamped = clampBpm(nextRaw)
+      setBpm(clamped)
+      clockRef.current?.setBpm(clamped)
+      if (isPlaying) {
+        react('FOCUSED', `Grooving at ${clamped} BPM in ${timeSignature.label}!`)
+      }
+    },
+    [isPlaying, react, timeSignature.label],
+  )
 
   const handleTogglePlay = useCallback(async () => {
     const clock = clockRef.current
@@ -74,7 +72,7 @@ export function MetronomePage() {
       clock.setTimeSignature(timeSignature)
       await clock.start()
       setIsPlaying(true)
-      react('FOCUSED', `Locked groove at ${bpm} BPM (${timeSignature.label}).`)
+      react('FOCUSED', `Grooving at ${bpm} BPM in ${timeSignature.label}!`)
     }
   }, [bpm, isPlaying, react, timeSignature])
 
@@ -88,13 +86,17 @@ export function MetronomePage() {
     }
   }, [updateBpm])
 
-  const handleChangeTimeSig = useCallback((sig: TimeSignature) => {
-    setTimeSignature(sig)
-    setActiveBeatIdx(0)
-    clockRef.current?.setTimeSignature(sig)
-  }, [])
+  const handleChangeTimeSig = useCallback(
+    (sig: TimeSignature) => {
+      setTimeSignature(sig)
+      setActiveBeatIdx(0)
+      clockRef.current?.setTimeSignature(sig)
+      react('HAPPY', `Switched to ${sig.label} time at ${bpm} BPM.`)
+    },
+    [bpm, react],
+  )
 
-  // Keyboard shortcuts: Space to start/stop, ArrowUp/ArrowDown to step BPM
+  // Keyboard shortcuts: Space to start/stop, Arrow keys to step BPM
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
@@ -159,23 +161,47 @@ export function MetronomePage() {
 
       {/* Zero-Scroll Two-Column Cockpit */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* Left: Rotary Tempo Dial */}
+        {/* Left: Rotary Tempo Dial + Fine -1 / +1 Controls */}
         <StudioCard
           elevated
-          className="lg:col-span-6 p-4 sm:p-5 flex flex-col items-center justify-center"
+          className="lg:col-span-6 p-4 sm:p-5 flex flex-col items-center justify-center gap-3"
         >
-          <RotaryDial
-            bpm={bpm}
-            onBpmChange={updateBpm}
-            isPlaying={isPlaying}
-            isAccentBeat={isAccentBeat}
-            beatPulseNonce={beatPulseNonce}
-            onTogglePlay={() => void handleTogglePlay()}
-            onTapTempo={handleTapTempo}
-          />
+          <div className="flex items-center justify-center gap-3 sm:gap-5 w-full">
+            <motion.button
+              type="button"
+              onClick={() => updateBpm(bpm - 1)}
+              whileTap={{ scale: 0.9 }}
+              transition={MOTION_SPRINGS.bouncyTap}
+              aria-label="Decrease BPM by 1"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full liquid-glass-pill text-text-primary hover:bg-surface-hover shadow-sm cursor-pointer"
+            >
+              <Minus className="h-4 w-4" />
+            </motion.button>
+
+            <RotaryDial
+              bpm={bpm}
+              onBpmChange={updateBpm}
+              isPlaying={isPlaying}
+              isAccentBeat={isAccentBeat}
+              beatPulseNonce={beatPulseNonce}
+              onTogglePlay={() => void handleTogglePlay()}
+              onTapTempo={handleTapTempo}
+            />
+
+            <motion.button
+              type="button"
+              onClick={() => updateBpm(bpm + 1)}
+              whileTap={{ scale: 0.9 }}
+              transition={MOTION_SPRINGS.bouncyTap}
+              aria-label="Increase BPM by 1"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full liquid-glass-pill text-text-primary hover:bg-surface-hover shadow-sm cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+            </motion.button>
+          </div>
         </StudioCard>
 
-        {/* Right: Beat Visualizer, Time Signatures & Speed Stepper */}
+        {/* Right: Beat Pulse Visualizer + Complete 11-Signature Selector */}
         <div className="lg:col-span-6 flex flex-col gap-3.5">
           {/* Measure Beat Dots */}
           <StudioCard className="p-4 space-y-3">
@@ -188,7 +214,7 @@ export function MetronomePage() {
               </span>
             </div>
 
-            <div className="flex items-center justify-center gap-3 py-2">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 py-2">
               {Array.from(
                 { length: timeSignature.beatsPerBar },
                 (_, idx) => {
@@ -198,11 +224,11 @@ export function MetronomePage() {
                     <motion.div
                       key={idx}
                       animate={
-                        isCurrent ? { scale: [1.3, 1.08] } : { scale: 1 }
+                        isCurrent ? { scale: [1.28, 1.06] } : { scale: 1 }
                       }
                       transition={MOTION_SPRINGS.beatPulse}
                       className={`flex items-center justify-center rounded-full border font-mono text-xs font-bold transition-colors ${
-                        isOne ? 'h-11 w-11' : 'h-9 w-9'
+                        isOne ? 'h-10 w-10' : 'h-8 w-8'
                       } ${
                         isCurrent
                           ? isOne
@@ -219,12 +245,18 @@ export function MetronomePage() {
             </div>
           </StudioCard>
 
-          {/* Time Signature Selection */}
-          <StudioCard className="p-4 space-y-2.5">
-            <span className="block text-xs font-bold uppercase tracking-wider text-text-muted">
-              Time Signature
-            </span>
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+          {/* Complete 11-Option Time Signature Selector with Spring layoutId */}
+          <StudioCard className="p-4 space-y-3 flex-1">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-text-muted">
+                Time Signature
+              </span>
+              <span className="font-mono text-xs font-semibold text-amber">
+                {timeSignature.label}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-4 sm:grid-cols-4 gap-2">
               {STANDARD_TIME_SIGNATURES.map((sig) => {
                 const active = sig.label === timeSignature.label
                 return (
@@ -232,74 +264,20 @@ export function MetronomePage() {
                     key={sig.label}
                     type="button"
                     onClick={() => handleChangeTimeSig(sig)}
-                    className={`rounded-2xl py-2 font-mono text-xs font-bold border transition cursor-pointer ${
+                    className={`relative rounded-2xl py-2.5 font-mono text-xs font-bold transition-colors cursor-pointer ${
                       active
-                        ? 'bg-amber text-[#09090B] border-amber shadow-sm'
+                        ? 'text-[#09090B]'
                         : 'liquid-glass-pill text-text-secondary hover:text-text-primary'
                     }`}
                   >
-                    {sig.label}
-                  </button>
-                )
-              })}
-            </div>
-          </StudioCard>
-
-          {/* Fine Stepper & Classic Tempo Presets */}
-          <StudioCard className="p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-text-muted">
-                Fine Step & Presets
-              </span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => updateBpm(bpm - 5)}
-                  className="rounded-full liquid-glass-pill px-2.5 py-1 font-mono text-xs font-bold text-text-secondary hover:text-text-primary cursor-pointer"
-                >
-                  -5
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateBpm(bpm - 1)}
-                  aria-label="Decrease BPM by 1"
-                  className="rounded-full liquid-glass-pill p-1.5 text-text-secondary hover:text-text-primary cursor-pointer"
-                >
-                  <Minus className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateBpm(bpm + 1)}
-                  aria-label="Increase BPM by 1"
-                  className="rounded-full liquid-glass-pill p-1.5 text-text-secondary hover:text-text-primary cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateBpm(bpm + 5)}
-                  className="rounded-full liquid-glass-pill px-2.5 py-1 font-mono text-xs font-bold text-text-secondary hover:text-text-primary cursor-pointer"
-                >
-                  +5
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {TEMPO_PRESETS.map((preset) => {
-                const active = Math.abs(bpm - preset.bpm) <= 2
-                return (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => updateBpm(preset.bpm)}
-                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                      active
-                        ? 'bg-amber/20 border border-amber text-amber'
-                        : 'liquid-glass-pill text-text-secondary hover:text-text-primary'
-                    }`}
-                  >
-                    {preset.label} ({preset.bpm})
+                    {active && (
+                      <motion.span
+                        layoutId="metronome-timesig-pill"
+                        transition={MOTION_SPRINGS.liquidDock}
+                        className="absolute inset-0 rounded-2xl bg-amber shadow-sm"
+                      />
+                    )}
+                    <span className="relative z-10">{sig.label}</span>
                   </button>
                 )
               })}

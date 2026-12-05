@@ -23,6 +23,10 @@ const ROUTE_MESSAGES: Record<string, { mood: TunaMood; message: string }> = {
     mood: 'CHEER',
     message: 'Name, calibration & streak are synced! Tap me anytime.',
   },
+  '/aicoach': {
+    mood: 'HAPPY',
+    message: 'Ask for beginner gear, chord progressions, scales, or a 15-min drill!',
+  },
 }
 
 export function TunaBuddyProvider({ children }: { children: ReactNode }) {

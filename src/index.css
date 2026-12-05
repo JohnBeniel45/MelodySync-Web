@@ -6,66 +6,66 @@
 
 :root,
 [data-theme="light"] {
-  --ms-canvas: #f8f9fa;
-  --ms-surface: rgba(255, 255, 255, 0.72);
+  --ms-canvas: #f9f7f2;
+  --ms-surface: rgba(255, 255, 255, 0.76);
   --ms-surface-solid: #ffffff;
-  --ms-surface-elevated: rgba(241, 243, 245, 0.68);
-  --ms-surface-pressed: #e4e4e7;
-  --ms-text-primary: #111113;
-  --ms-text-secondary: #52525b;
-  --ms-text-muted: #71717a;
+  --ms-surface-elevated: rgba(247, 244, 237, 0.78);
+  --ms-surface-pressed: #ebe6db;
+  --ms-text-primary: #16181d;
+  --ms-text-secondary: #525866;
+  --ms-text-muted: #767d8c;
 
   --ms-amber: #d97706;
   --ms-amber-soft: #fff3d6;
   --ms-live: #16a34a;
   --ms-error: #dc2626;
 
-  --ms-cta-bg: #111113;
+  --ms-cta-bg: #16181d;
   --ms-cta-text: #ffffff;
 
-  --ms-rim: rgba(17, 17, 19, 0.10);
+  --ms-rim: rgba(22, 24, 29, 0.10);
   --ms-specular-top: rgba(255, 255, 255, 0.94);
-  --ms-specular-bottom: rgba(17, 17, 19, 0.05);
-  --ms-chromatic-edge: rgba(56, 189, 248, 0.16);
+  --ms-specular-bottom: rgba(22, 24, 29, 0.05);
+  --ms-chromatic-edge: rgba(91, 124, 250, 0.16);
   --ms-spotlight: rgba(255, 244, 214, 0.65);
 
-  --ms-dock-top: rgba(255, 255, 255, 0.78);
-  --ms-dock-bottom: rgba(244, 244, 245, 0.72);
+  --ms-dock-top: rgba(255, 255, 255, 0.80);
+  --ms-dock-bottom: rgba(246, 243, 236, 0.74);
   --ms-dock-capsule-top: rgba(255, 255, 255, 0.96);
-  --ms-dock-capsule-bottom: rgba(239, 239, 242, 0.88);
-  --ms-dock-shadow: 0 14px 36px rgba(15, 23, 42, 0.12);
+  --ms-dock-capsule-bottom: rgba(242, 239, 231, 0.88);
+  --ms-dock-shadow: 0 14px 36px rgba(15, 23, 42, 0.10);
 }
 
 [data-theme="dark"],
 .dark {
-  --ms-canvas: #09090b;
-  --ms-surface: rgba(18, 18, 22, 0.72);
-  --ms-surface-solid: #121215;
-  --ms-surface-elevated: rgba(26, 26, 32, 0.68);
-  --ms-surface-pressed: #23232a;
-  --ms-text-primary: #fafafa;
-  --ms-text-secondary: #a1a1aa;
-  --ms-text-muted: #71717a;
+  --ms-canvas: #0e1015;
+  --ms-surface: rgba(24, 27, 35, 0.72);
+  --ms-surface-solid: #14171f;
+  --ms-surface-elevated: rgba(30, 34, 44, 0.78);
+  --ms-surface-pressed: #1d212b;
+  --ms-text-primary: #f4f1ea;
+  --ms-text-secondary: #9ba3b4;
+  --ms-text-muted: #747d90;
 
-  --ms-amber: #f59e0b;
-  --ms-amber-soft: #291d0a;
-  --ms-live: #34d399;
+  --ms-amber: #e59a3c;
+  --ms-amber-soft: #281f12;
+  --ms-live: #34c78a;
   --ms-error: #fb7185;
 
-  --ms-cta-bg: #f4f4f5;
-  --ms-cta-text: #09090b;
+  --ms-cta-bg: #f4f1ea;
+  --ms-cta-text: #0e1015;
 
-  --ms-rim: rgba(255, 255, 255, 0.13);
-  --ms-specular-top: rgba(255, 255, 255, 0.24);
-  --ms-specular-bottom: rgba(255, 255, 255, 0.04);
-  --ms-chromatic-edge: rgba(245, 158, 11, 0.14);
-  --ms-spotlight: rgba(41, 29, 10, 0.50);
+  --ms-rim: rgba(255, 248, 235, 0.09);
+  --ms-specular-top: rgba(255, 248, 235, 0.20);
+  --ms-specular-bottom: rgba(255, 248, 235, 0.03);
+  --ms-chromatic-edge: rgba(91, 124, 250, 0.18);
+  --ms-spotlight: rgba(91, 124, 250, 0.14);
 
-  --ms-dock-top: rgba(22, 22, 28, 0.74);
-  --ms-dock-bottom: rgba(12, 12, 16, 0.78);
-  --ms-dock-capsule-top: rgba(42, 42, 50, 0.88);
-  --ms-dock-capsule-bottom: rgba(26, 26, 32, 0.84);
-  --ms-dock-shadow: 0 20px 44px rgba(0, 0, 0, 0.65);
+  --ms-dock-top: rgba(24, 27, 35, 0.78);
+  --ms-dock-bottom: rgba(16, 18, 24, 0.82);
+  --ms-dock-capsule-top: rgba(42, 47, 60, 0.90);
+  --ms-dock-capsule-bottom: rgba(28, 32, 42, 0.86);
+  --ms-dock-shadow: 0 20px 44px rgba(4, 6, 12, 0.56);
 }
 
 @theme {
@@ -86,7 +86,8 @@
   --color-cta-text: var(--ms-cta-text);
   --color-rim: var(--ms-rim);
 
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 

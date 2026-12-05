@@ -8,6 +8,8 @@ import { MOTION_SPRINGS } from '../../utils/designTokens'
 interface AnimatedFretboardProps {
   chord: ChordDiagramData
   vibratingStrings?: number[]
+  strumPulseNonce?: number
+  strumMode?: 'down' | 'up' | 'arpeggio' | 'chuck' | null
   referencePitchHz?: number
   onPluckString?: (
     stringIndex: number,
@@ -31,6 +33,8 @@ const STRING_GAUGES = [2.7, 2.35, 2.05, 1.75, 1.5, 1.25] as const
 export function AnimatedFretboard({
   chord,
   vibratingStrings = [],
+  strumPulseNonce = 0,
+  strumMode = null,
   referencePitchHz = 440,
   onPluckString,
   compact = false,
@@ -239,6 +243,11 @@ export function AnimatedFretboard({
             <stop offset="0%" stopColor="#FBBF24" />
             <stop offset="100%" stopColor="#D97706" />
           </linearGradient>
+          <linearGradient id="msStrumBeam" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#F59E0B" stopOpacity="0" />
+            <stop offset="50%" stopColor="#FBBF24" stopOpacity="0.65" />
+            <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
+          </linearGradient>
         </defs>
 
         {/* Subtle fretboard backing plate */}
@@ -362,16 +371,48 @@ export function AnimatedFretboard({
                     strokeWidth={meta.fretVal === 0 ? 2.2 : 1.2}
                     opacity={meta.fretVal === 0 || isVibrating ? 1 : 0.72}
                   />
-                  {/* Floating sounding note badge right above active string */}
+                  {/* Rising Sounding Note Pill above active string */}
                   {isVibrating && (
-                    <text
-                      x={x}
-                      y={PADDING_TOP - 32}
-                      textAnchor="middle"
-                      className="fill-amber font-mono text-[10px] font-bold"
+                    <motion.g
+                      key={`pill-${chord.name}-${meta.stringIndex}-${strumPulseNonce}`}
+                      initial={{ opacity: 0, y: 8, scale: 0.72 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={MOTION_SPRINGS.bouncyTap}
                     >
-                      {meta.noteLabel}
-                    </text>
+                      <rect
+                        x={x - 13}
+                        y={PADDING_TOP - 40}
+                        width={26}
+                        height={15}
+                        rx={7.5}
+                        fill="var(--ms-amber)"
+                      />
+                      <text
+                        x={x}
+                        y={PADDING_TOP - 29.5}
+                        textAnchor="middle"
+                        className="fill-[#09090B] font-mono text-[9.5px] font-bold"
+                      >
+                        {meta.noteLabel}
+                      </text>
+                    </motion.g>
+                  )}
+
+                  {/* Arpeggio Individual Pluck Ring */}
+                  {isVibrating && strumMode === 'arpeggio' && (
+                    <motion.circle
+                      key={`arp-${meta.stringIndex}-${strumPulseNonce}`}
+                      cx={x}
+                      cy={PADDING_TOP + BOARD_HEIGHT * 0.52}
+                      r={6}
+                      initial={{ scale: 0.6, opacity: 0.9 }}
+                      animate={{ scale: 2.3, opacity: 0 }}
+                      transition={{ duration: 0.55, ease: 'easeOut' }}
+                      fill="none"
+                      stroke="#FBBF24"
+                      strokeWidth={2}
+                      style={{ pointerEvents: 'none' }}
+                    />
                   )}
                 </g>
               )}
@@ -514,7 +555,7 @@ export function AnimatedFretboard({
               key={`dot-${chord.name}-${meta.stringIndex}-${meta.fretVal}`}
               initial={{ scale: 0.2, opacity: 0 }}
               animate={{
-                scale: isVibrating ? 1.15 : 1,
+                scale: isVibrating ? 1.24 : 1,
                 opacity: 1,
               }}
               transition={MOTION_SPRINGS.bouncyTap}
@@ -542,6 +583,68 @@ export function AnimatedFretboard({
             </motion.g>
           )
         })}
+        {/* Directional Guitar Pick & Sweeping Light Beam for Down / Up Strum */}
+        {strumPulseNonce > 0 && (strumMode === 'down' || strumMode === 'up') && (
+          <motion.g
+            key={`strum-sweep-${strumPulseNonce}-${strumMode}`}
+            initial={{
+              x:
+                strumMode === 'down'
+                  ? PADDING_X - 14
+                  : PADDING_X + BOARD_WIDTH + 14,
+              opacity: 0,
+            }}
+            animate={{
+              x:
+                strumMode === 'down'
+                  ? PADDING_X + BOARD_WIDTH + 14
+                  : PADDING_X - 14,
+              opacity: [0, 1, 1, 0],
+            }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            style={{ pointerEvents: 'none' }}
+          >
+            {/* Sweeping Light Beam */}
+            <rect
+              x={-16}
+              y={PADDING_TOP - 4}
+              width={32}
+              height={BOARD_HEIGHT + 8}
+              rx={12}
+              fill="url(#msStrumBeam)"
+            />
+            {/* Glowing Analog Amber Guitar Pick */}
+            <g
+              transform={`translate(0, ${PADDING_TOP + BOARD_HEIGHT * 0.62}) ${
+                strumMode === 'up' ? 'rotate(180)' : ''
+              }`}
+            >
+              <path
+                d="M -9 -8 C -9 -14, 9 -14, 9 -8 C 9 0, 3 10, 0 13 C -3 10, -9 0, -9 -8 Z"
+                fill="#F59E0B"
+                stroke="#FFFFFF"
+                strokeWidth={1.6}
+              />
+            </g>
+          </motion.g>
+        )}
+
+        {/* Percussive Chuck Palm-Mute Visual Flash */}
+        {strumPulseNonce > 0 && strumMode === 'chuck' && (
+          <motion.rect
+            key={`chuck-flash-${strumPulseNonce}`}
+            x={PADDING_X - 8}
+            y={PADDING_TOP + BOARD_HEIGHT * 0.56}
+            width={BOARD_WIDTH + 16}
+            height={16}
+            rx={8}
+            initial={{ opacity: 0.85, scaleX: 0.9 }}
+            animate={{ opacity: 0, scaleX: 1.06 }}
+            transition={{ duration: 0.22, ease: 'easeOut' }}
+            fill="rgba(244, 63, 94, 0.55)"
+            style={{ pointerEvents: 'none' }}
+          />
+        )}
       </svg>
     </div>
   )

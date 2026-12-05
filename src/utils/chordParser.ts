@@ -1,6 +1,15 @@
-import { playSteelAcousticString, strumChord } from '../audio/chordSynth'
+import {
+  playPercussiveChuck,
+  playSteelAcousticString,
+  strumArticulatedChord,
+  strumChord,
+} from '../audio/chordSynth'
 import { scaleFrequencyForA4 } from '../audio/pitchDetector'
 import { GUITAR_CHORDS } from '../data/chords'
+import type {
+  StrumStrokeType,
+  StrummingPattern,
+} from '../data/strummingPatterns'
 import type { ChordDiagramData } from '../types/melodysync'
 
 export interface ParsedChordToken {
@@ -178,6 +187,113 @@ export function playChordProgression(
     timers.forEach((t) => window.clearTimeout(t))
     activeStrumCancel?.()
     options.onComplete?.()
+  }
+}
+
+/**
+ * Plays a chord progression using a multi-articulation acoustic StrummingPattern,
+ * firing live chord & beat callbacks for synchronized fretboard + coach visuals.
+ */
+export function playChordProgressionWithPattern(
+  progressionText: string,
+  pattern: StrummingPattern,
+  options: {
+    bpm?: number
+    referencePitchHz?: number
+    loop?: boolean
+    onChordStep?: (chordIndex: number, label: string) => void
+    onPatternStep?: (stepIndex: number, stroke: StrumStrokeType) => void
+    onStringActive?: (stringIndex: number) => void
+    onComplete?: () => void
+  } = {},
+): () => void {
+  const tokens = parseProgressionTokens(
+    progressionText,
+    options.referencePitchHz ?? 440,
+  )
+  if (tokens.length === 0 || pattern.steps.length === 0) {
+    options.onComplete?.()
+    return () => {}
+  }
+
+  const bpm = Math.max(40, Math.min(200, options.bpm ?? pattern.bpmDefault))
+  const subMs = Math.round(60_000 / bpm / 2) // eighth-note subdivision grid
+  const referencePitchHz = options.referencePitchHz ?? 440
+  const totalSteps = tokens.length * pattern.steps.length
+
+  let cancelled = false
+  let activeStrumCancel: (() => void) | null = null
+  let stepCursor = 0
+  let intervalId: number | null = null
+
+  const fireSubdivision = () => {
+    if (cancelled) return
+
+    if (stepCursor >= totalSteps) {
+      if (options.loop) {
+        stepCursor = 0
+      } else {
+        if (intervalId !== null) window.clearInterval(intervalId)
+        options.onComplete?.()
+        return
+      }
+    }
+
+    const chordIdx = Math.floor(stepCursor / pattern.steps.length)
+    const stepIdx = stepCursor % pattern.steps.length
+    const token = tokens[chordIdx]
+    const step = pattern.steps[stepIdx]
+
+    if (stepIdx === 0) {
+      options.onChordStep?.(chordIdx, token.label)
+    }
+    options.onPatternStep?.(stepIdx, step.stroke)
+
+    if (step.stroke !== '-') {
+      activeStrumCancel?.()
+      if (token.matchedDiagram) {
+        void strumArticulatedChord(
+          token.matchedDiagram.frets,
+          token.matchedDiagram.baseFret,
+          {
+            stroke: step.stroke,
+            accent: step.accent,
+            durationSec: Math.max(0.65, (subMs * 2.2) / 1000),
+            referencePitchHz,
+            onStringActive: options.onStringActive,
+          },
+        ).then((cancelFn) => {
+          if (cancelled) cancelFn()
+          else activeStrumCancel = cancelFn
+        })
+      } else if (step.stroke === 'X') {
+        void playPercussiveChuck(step.accent ? 0.62 : 0.52)
+      } else {
+        const ordered =
+          step.stroke === 'U'
+            ? [...token.frequenciesHz].reverse()
+            : token.frequenciesHz
+        ordered.forEach((freq, fIdx) => {
+          void playSteelAcousticString(freq, {
+            durationSec: Math.max(0.65, (subMs * 2) / 1000),
+            startTimeOffsetSec: fIdx * 0.028,
+            gain: step.accent ? 0.34 : 0.26,
+          })
+        })
+      }
+    }
+
+    stepCursor += 1
+  }
+
+  // Trigger beat 1 immediately on click, then advance at exact eighth-note cadence
+  fireSubdivision()
+  intervalId = window.setInterval(fireSubdivision, subMs)
+
+  return () => {
+    cancelled = true
+    if (intervalId !== null) window.clearInterval(intervalId)
+    activeStrumCancel?.()
   }
 }
 

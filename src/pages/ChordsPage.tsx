@@ -14,14 +14,20 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { playSteelAcousticString, strumChord } from '../audio/chordSynth'
 import { AnimatedFretboard } from '../components/chords/AnimatedFretboard'
+import { StrummingCoach } from '../components/chords/StrummingCoach'
 import { StudioCard, StudioModal } from '../components/ui/StudioPrimitives'
 import { CHORD_CATEGORIES, GUITAR_CHORDS } from '../data/chords'
+import {
+  STRUMMING_PATTERNS,
+  type StrumStrokeType,
+  type StrummingPattern,
+} from '../data/strummingPatterns'
 import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../hooks/useToast'
 import { useTunaBuddy } from '../hooks/useTunaBuddy'
 import { vaultService } from '../services/vaultService'
 import type { ChordCategory } from '../types/melodysync'
-import { playChordProgression } from '../utils/chordParser'
+import { playChordProgressionWithPattern } from '../utils/chordParser'
 import { MOTION_SPRINGS } from '../utils/designTokens'
 
 export function ChordsPage() {
@@ -35,6 +41,21 @@ export function ChordsPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedName, setSelectedName] = useState(GUITAR_CHORDS[0].name)
   const [vibratingStrings, setVibratingStrings] = useState<number[]>([])
+  const [strumPulseNonce, setStrumPulseNonce] = useState(0)
+  const [strumMode, setStrumMode] = useState<
+    'down' | 'up' | 'arpeggio' | 'chuck' | null
+  >(null)
+
+  const [selectedPattern, setSelectedPattern] = useState<StrummingPattern>(
+    STRUMMING_PATTERNS[1], // Campfire Groove default
+  )
+  const [strumBpm, setStrumBpm] = useState(STRUMMING_PATTERNS[1].bpmDefault)
+  const [isPracticingPattern, setIsPracticingPattern] = useState(false)
+  const [activePatternStepIdx, setActivePatternStepIdx] = useState<number | null>(
+    null,
+  )
+  const [activePatternStroke, setActivePatternStroke] =
+    useState<StrumStrokeType | null>(null)
 
   const [progressionChain, setProgressionChain] = useState<string[]>([
     'G',
@@ -71,6 +92,16 @@ export function ChordsPage() {
     )
   }, [filteredChords, selectedName])
 
+  const stopAllPatternPlayback = useCallback(() => {
+    cancelProgressionRef.current?.()
+    cancelProgressionRef.current = null
+    setIsPracticingPattern(false)
+    setPlayingStepIdx(null)
+    setActivePatternStepIdx(null)
+    setActivePatternStroke(null)
+    setVibratingStrings([])
+  }, [])
+
   // Clean unmount teardown of scheduled strums & chord progressions
   useEffect(() => {
     return () => {
@@ -79,10 +110,52 @@ export function ChordsPage() {
     }
   }, [])
 
+  const handlePatternStepVisual = useCallback(
+    (stepIdx: number, stroke: StrumStrokeType) => {
+      setActivePatternStepIdx(stepIdx)
+      setActivePatternStroke(stroke)
+      if (stroke === 'D') {
+        setStrumMode('down')
+        setStrumPulseNonce((n) => n + 1)
+      } else if (stroke === 'U') {
+        setStrumMode('up')
+        setStrumPulseNonce((n) => n + 1)
+      } else if (stroke === 'X') {
+        setStrumMode('chuck')
+        setStrumPulseNonce((n) => n + 1)
+      }
+    },
+    [],
+  )
+
+  const handleStringActive = useCallback((idx: number) => {
+    if (idx < 0) {
+      setVibratingStrings([])
+      return
+    }
+    setVibratingStrings((prev) =>
+      prev.includes(idx) ? prev : [...prev, idx],
+    )
+  }, [])
+
   const triggerStrum = useCallback(
     async (mode: 'down' | 'up' | 'arpeggio') => {
+      stopAllPatternPlayback()
       cancelStrumRef.current?.()
       setVibratingStrings([])
+      setStrumMode(mode)
+      setStrumPulseNonce((n) => n + 1)
+
+      if (mode === 'down') {
+        react('EXCITED', `Nice ${selectedChord.name} down strum!`)
+      } else if (mode === 'up') {
+        react(
+          'HAPPY',
+          `Smooth ${selectedChord.name} up strum — try dragging across strings!`,
+        )
+      } else {
+        react('CHEER', `Clean ${selectedChord.name} arpeggio!`)
+      }
 
       const cancelFn = await strumChord(
         selectedChord.frets,
@@ -92,15 +165,7 @@ export function ChordsPage() {
           strumDelayMs: mode === 'arpeggio' ? 145 : 38,
           durationSec: mode === 'arpeggio' ? 1.85 : 1.75,
           referencePitchHz,
-          onStringActive: (idx) => {
-            if (idx < 0) {
-              setVibratingStrings([])
-              return
-            }
-            setVibratingStrings((prev) =>
-              prev.includes(idx) ? prev : [...prev, idx],
-            )
-          },
+          onStringActive: handleStringActive,
           onComplete: () => {
             setVibratingStrings([])
           },
@@ -108,7 +173,15 @@ export function ChordsPage() {
       )
       cancelStrumRef.current = cancelFn
     },
-    [referencePitchHz, selectedChord.baseFret, selectedChord.frets],
+    [
+      handleStringActive,
+      react,
+      referencePitchHz,
+      selectedChord.baseFret,
+      selectedChord.frets,
+      selectedChord.name,
+      stopAllPatternPlayback,
+    ],
   )
 
   const handlePluckString = useCallback(
@@ -123,32 +196,70 @@ export function ChordsPage() {
 
   const handleSelectChord = useCallback(
     (name: string) => {
+      stopAllPatternPlayback()
       setSelectedName(name)
       const found = GUITAR_CHORDS.find((c) => c.name === name)
       if (!found) return
       cancelStrumRef.current?.()
+      setStrumMode('down')
+      setStrumPulseNonce((n) => n + 1)
       void strumChord(found.frets, found.baseFret, {
         direction: 'down',
         strumDelayMs: 36,
         durationSec: 1.55,
         referencePitchHz,
-        onStringActive: (idx) => {
-          if (idx < 0) setVibratingStrings([])
-          else setVibratingStrings((p) => (p.includes(idx) ? p : [...p, idx]))
-        },
+        onStringActive: handleStringActive,
         onComplete: () => setVibratingStrings([]),
       }).then((fn) => {
         cancelStrumRef.current = fn
       })
     },
-    [referencePitchHz],
+    [handleStringActive, referencePitchHz, stopAllPatternPlayback],
   )
+
+  const handleTogglePracticePattern = useCallback(() => {
+    if (isPracticingPattern) {
+      stopAllPatternPlayback()
+      return
+    }
+    stopAllPatternPlayback()
+    cancelStrumRef.current?.()
+    setIsPracticingPattern(true)
+    react(
+      'FOCUSED',
+      `Practicing ${selectedPattern.shortLabel} (${selectedPattern.shorthand}) on ${selectedChord.shortName}!`,
+    )
+
+    const stopFn = playChordProgressionWithPattern(
+      selectedChord.shortName,
+      selectedPattern,
+      {
+        bpm: strumBpm,
+        loop: true,
+        referencePitchHz,
+        onPatternStep: handlePatternStepVisual,
+        onStringActive: handleStringActive,
+        onComplete: () => {
+          stopAllPatternPlayback()
+        },
+      },
+    )
+    cancelProgressionRef.current = stopFn
+  }, [
+    handlePatternStepVisual,
+    handleStringActive,
+    isPracticingPattern,
+    react,
+    referencePitchHz,
+    selectedChord.shortName,
+    selectedPattern,
+    stopAllPatternPlayback,
+    strumBpm,
+  ])
 
   const handleTogglePlayProgression = useCallback(() => {
     if (playingStepIdx !== null) {
-      cancelProgressionRef.current?.()
-      cancelProgressionRef.current = null
-      setPlayingStepIdx(null)
+      stopAllPatternPlayback()
       return
     }
 
@@ -157,9 +268,16 @@ export function ChordsPage() {
       return
     }
 
+    stopAllPatternPlayback()
+    cancelStrumRef.current?.()
     const joined = progressionChain.join(' - ')
-    const stopFn = playChordProgression(joined, {
-      bpm: 96,
+    react(
+      'EXCITED',
+      `Strumming progression with ${selectedPattern.shortLabel} at ${strumBpm} BPM!`,
+    )
+
+    const stopFn = playChordProgressionWithPattern(joined, selectedPattern, {
+      bpm: strumBpm,
       referencePitchHz,
       onChordStep: (idx, label) => {
         setPlayingStepIdx(idx)
@@ -170,13 +288,34 @@ export function ChordsPage() {
           setSelectedName(matched.name)
         }
       },
+      onPatternStep: handlePatternStepVisual,
+      onStringActive: handleStringActive,
       onComplete: () => {
-        setPlayingStepIdx(null)
-        cancelProgressionRef.current = null
+        stopAllPatternPlayback()
       },
     })
     cancelProgressionRef.current = stopFn
-  }, [playingStepIdx, progressionChain, referencePitchHz, showToast])
+  }, [
+    handlePatternStepVisual,
+    handleStringActive,
+    playingStepIdx,
+    progressionChain,
+    react,
+    referencePitchHz,
+    selectedPattern,
+    showToast,
+    stopAllPatternPlayback,
+    strumBpm,
+  ])
+
+  const handleSelectPattern = useCallback(
+    (pattern: StrummingPattern) => {
+      stopAllPatternPlayback()
+      setSelectedPattern(pattern)
+      setStrumBpm(pattern.bpmDefault)
+    },
+    [stopAllPatternPlayback],
+  )
 
   const ownerEmail =
     isGuest || !session?.email ? 'guest' : session.email.trim().toLowerCase()
@@ -186,9 +325,9 @@ export function ChordsPage() {
       showToast('Add chords to save a progression.', 'info')
       return
     }
-    setRiffTitle(`${progressionChain[0]} Acoustic Groove`)
+    setRiffTitle(`${progressionChain[0]} ${selectedPattern.shortLabel} Groove`)
     setSaveModalOpen(true)
-  }, [progressionChain, showToast])
+  }, [progressionChain, selectedPattern.shortLabel, showToast])
 
   const handleSaveProgression = useCallback(
     async (e: React.FormEvent) => {
@@ -205,9 +344,9 @@ export function ChordsPage() {
             title: cleanTitle,
             tuning: 'Standard E (E-A-D-G-B-E)',
             progression: progressionChain.join(' - '),
-            tempoBpm: 96,
+            tempoBpm: strumBpm,
             keySignature: `${progressionChain[0] ?? 'C'} Major`,
-            notes: 'Created in MelodySync Chord Library',
+            notes: `Strumming Pattern: ${selectedPattern.name} (${selectedPattern.shorthand})`,
           },
           ownerEmail,
           isGuest,
@@ -224,7 +363,17 @@ export function ChordsPage() {
         setSavingRiff(false)
       }
     },
-    [isGuest, ownerEmail, progressionChain, react, riffTitle, showToast],
+    [
+      isGuest,
+      ownerEmail,
+      progressionChain,
+      react,
+      riffTitle,
+      selectedPattern.name,
+      selectedPattern.shorthand,
+      showToast,
+      strumBpm,
+    ],
   )
 
   return (
@@ -262,7 +411,9 @@ export function ChordsPage() {
                   type="button"
                   onClick={() => setCategory(cat.id)}
                   className={`relative rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                    active ? 'text-[#09090B]' : 'text-text-secondary hover:text-text-primary'
+                    active
+                      ? 'text-[#09090B]'
+                      : 'text-text-secondary hover:text-text-primary'
                   }`}
                 >
                   {active && (
@@ -280,7 +431,7 @@ export function ChordsPage() {
         </div>
       </div>
 
-      {/* Zero-Scroll Two-Column Studio Cockpit */}
+      {/* Two-Column Studio Cockpit */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         {/* Left: Voicing Picker + Progression Chain Builder */}
         <div className="lg:col-span-5 flex flex-col gap-3.5">
@@ -293,7 +444,7 @@ export function ChordsPage() {
                 No matching chord voicings.
               </p>
             ) : (
-              <div className="grid grid-cols-4 gap-2 max-h-52 overflow-y-auto pr-1">
+              <div className="grid grid-cols-4 gap-2 max-h-48 overflow-y-auto pr-1">
                 {filteredChords.map((item) => {
                   const active = item.name === selectedChord.name
                   return (
@@ -320,16 +471,19 @@ export function ChordsPage() {
             )}
           </StudioCard>
 
-          {/* Progression Chain Builder */}
+          {/* Progression Chain Builder (uses Selected Strumming Pattern!) */}
           <StudioCard className="p-4 space-y-3 flex-1 flex flex-col justify-between">
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-text-muted">
                   Progression Chain
                 </span>
                 <button
                   type="button"
-                  onClick={() => setProgressionChain([])}
+                  onClick={() => {
+                    stopAllPatternPlayback()
+                    setProgressionChain([])
+                  }}
                   disabled={progressionChain.length === 0}
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted hover:text-rose-500 disabled:opacity-40 cursor-pointer"
                 >
@@ -338,7 +492,7 @@ export function ChordsPage() {
                 </button>
               </div>
 
-              <div className="flex flex-wrap gap-1.5 min-h-[42px] items-center rounded-2xl bg-surface/60 border border-glass-border p-2">
+              <div className="flex flex-wrap gap-1.5 min-h-[40px] items-center rounded-2xl bg-surface/60 border border-glass-border p-2">
                 {progressionChain.length === 0 ? (
                   <span className="text-xs text-text-muted px-1">
                     Click &quot;Add to Chain&quot; to build a progression
@@ -389,7 +543,7 @@ export function ChordsPage() {
                 ) : (
                   <>
                     <Play className="h-3.5 w-3.5" />
-                    Play Chain
+                    Play Chain ({selectedPattern.shortLabel})
                   </>
                 )}
               </button>
@@ -406,10 +560,10 @@ export function ChordsPage() {
           </StudioCard>
         </div>
 
-        {/* Right: Featured Interactive Fretboard Stage */}
+        {/* Right: Interactive Fretboard + Strumming Pattern Coach */}
         <StudioCard
           elevated
-          className="lg:col-span-7 p-4 sm:p-5 flex flex-col justify-between"
+          className="lg:col-span-7 p-4 sm:p-5 flex flex-col justify-between gap-3"
         >
           {/* Voicing Info Header */}
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-glass-border">
@@ -422,8 +576,12 @@ export function ChordsPage() {
                   {selectedChord.name}
                 </h2>
                 <p className="font-mono text-[11px] text-text-secondary">
-                  Notes: <strong className="text-text-primary">{selectedChord.notes}</strong> •{' '}
-                  Intervals: <span className="text-amber">{selectedChord.intervals}</span>
+                  Notes:{' '}
+                  <strong className="text-text-primary">
+                    {selectedChord.notes}
+                  </strong>{' '}
+                  • Intervals:{' '}
+                  <span className="text-amber">{selectedChord.intervals}</span>
                 </p>
               </div>
             </div>
@@ -433,59 +591,79 @@ export function ChordsPage() {
             </span>
           </div>
 
-          {/* Center Fretboard with Tap & Rake Plucking */}
-          <div className="my-2 flex justify-center">
+          {/* Center Fretboard + Quick Strum Buttons */}
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <AnimatedFretboard
               chord={selectedChord}
               vibratingStrings={vibratingStrings}
+              strumPulseNonce={strumPulseNonce}
+              strumMode={strumMode}
               referencePitchHz={referencePitchHz}
               onPluckString={handlePluckString}
               compact
             />
+
+            <div className="flex flex-wrap sm:flex-col gap-2 w-full sm:w-36 justify-center">
+              <button
+                type="button"
+                onClick={() => void triggerStrum('down')}
+                className="inline-flex items-center justify-center gap-1.5 rounded-full bg-text-primary px-3.5 py-2 text-xs font-bold text-canvas shadow-sm hover:brightness-110 active:scale-95 transition cursor-pointer"
+              >
+                <ArrowDown className="h-3.5 w-3.5" />
+                Down Strum
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void triggerStrum('up')}
+                className="inline-flex items-center justify-center gap-1.5 rounded-full liquid-glass-pill px-3.5 py-2 text-xs font-bold text-text-primary hover:bg-surface-hover active:scale-95 transition cursor-pointer"
+              >
+                <ArrowUp className="h-3.5 w-3.5 text-amber" />
+                Up Strum
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void triggerStrum('arpeggio')}
+                className="inline-flex items-center justify-center gap-1.5 rounded-full liquid-glass-pill px-3.5 py-2 text-xs font-bold text-text-primary hover:bg-surface-hover active:scale-95 transition cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
+                Arpeggio
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setProgressionChain((prev) => [
+                    ...prev.slice(0, 11),
+                    selectedChord.shortName,
+                  ])
+                }
+                className="inline-flex items-center justify-center gap-1.5 rounded-full bg-amber px-3.5 py-2 text-xs font-bold text-[#09090B] shadow-sm hover:brightness-105 active:scale-95 transition cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add to Chain
+              </button>
+            </div>
           </div>
 
-          {/* Playback & Chain Action Controls */}
-          <div className="pt-2 border-t border-glass-border flex flex-wrap items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => void triggerStrum('down')}
-              className="inline-flex items-center gap-1.5 rounded-full bg-text-primary px-4 py-2 text-xs font-bold text-canvas shadow-sm hover:brightness-110 active:scale-95 transition cursor-pointer"
-            >
-              <ArrowDown className="h-3.5 w-3.5" />
-              Down Strum
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void triggerStrum('up')}
-              className="inline-flex items-center gap-1.5 rounded-full liquid-glass-pill px-4 py-2 text-xs font-bold text-text-primary hover:bg-surface-hover active:scale-95 transition cursor-pointer"
-            >
-              <ArrowUp className="h-3.5 w-3.5 text-amber" />
-              Up Strum
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void triggerStrum('arpeggio')}
-              className="inline-flex items-center gap-1.5 rounded-full liquid-glass-pill px-4 py-2 text-xs font-bold text-text-primary hover:bg-surface-hover active:scale-95 transition cursor-pointer"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
-              Arpeggio
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                setProgressionChain((prev) => [
-                  ...prev.slice(0, 11),
-                  selectedChord.shortName,
-                ])
-              }
-              className="inline-flex items-center gap-1.5 rounded-full bg-amber px-4 py-2 text-xs font-bold text-[#09090B] shadow-sm hover:brightness-105 active:scale-95 transition cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add to Chain
-            </button>
+          {/* Interactive Acoustic Strumming Pattern Coach */}
+          <div className="pt-2.5 border-t border-glass-border">
+            <StrummingCoach
+              selectedPattern={selectedPattern}
+              onSelectPattern={handleSelectPattern}
+              bpm={strumBpm}
+              onBpmChange={(next) => {
+                setStrumBpm(next)
+                if (isPracticingPattern || playingStepIdx !== null) {
+                  stopAllPatternPlayback()
+                }
+              }}
+              isPracticing={isPracticingPattern}
+              onTogglePractice={handleTogglePracticePattern}
+              activeStepIndex={activePatternStepIdx}
+              activeStroke={activePatternStroke}
+            />
           </div>
         </StudioCard>
       </div>
