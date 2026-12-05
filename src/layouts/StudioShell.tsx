@@ -1,278 +1,231 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Flame,
-  FolderKanban,
+  FolderHeart,
   Gauge,
   Grid2x2,
   LogIn,
-  Moon,
-  SlidersVertical,
+  SlidersHorizontal,
   Sparkles,
-  Sun,
   User,
 } from 'lucide-react'
-import { useEffect } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useCallback, useEffect } from 'react'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { CosmicUniverseCanvas } from '../components/canvas/CosmicUniverseCanvas'
 import { FloatingTunaMascot } from '../components/tuna/TunaBotBadge'
-import { StudioButton } from '../components/ui/StudioPrimitives'
+import { ScenicThemeToggle } from '../components/ui/ScenicThemeToggle'
 import { useAuth } from '../hooks/useAuth'
 import { useTheme } from '../hooks/useTheme'
 import { useTunaBuddy } from '../hooks/useTunaBuddy'
+import { buildDefaultMusicianName } from '../services/profileService'
+import type { ThemeMode } from '../types/melodysync'
 import { MOTION_SPRINGS } from '../utils/designTokens'
 
-const PRIMARY_TABS = [
-  { path: '/tuner', label: 'Tuner', icon: SlidersVertical },
-  { path: '/chords', label: 'Chords', icon: Grid2x2 },
-  { path: '/metronome', label: 'Metronome', icon: Gauge },
-  { path: '/aicoach', label: 'AI Coach', icon: Sparkles },
-  { path: '/profile', label: 'Profile', icon: User },
-] as const
+interface NavItem {
+  to: string
+  label: string
+  shortLabel: string
+  icon: typeof SlidersHorizontal
+}
+
+const DESKTOP_NAV_ITEMS: NavItem[] = [
+  { to: '/tuner', label: 'Tuner', shortLabel: 'Tuner', icon: SlidersHorizontal },
+  { to: '/chords', label: 'Chords', shortLabel: 'Chords', icon: Grid2x2 },
+  { to: '/metronome', label: 'Metronome', shortLabel: 'Tempo', icon: Gauge },
+  { to: '/aicoach', label: 'AI Coach', shortLabel: 'Coach', icon: Sparkles },
+  { to: '/profile', label: 'Profile', shortLabel: 'Profile', icon: User },
+  { to: '/vault', label: 'Riff Vault', shortLabel: 'Vault', icon: FolderHeart },
+]
+
+const MOBILE_DOCK_ITEMS: NavItem[] = [
+  { to: '/tuner', label: 'Tuner', shortLabel: 'Tuner', icon: SlidersHorizontal },
+  { to: '/chords', label: 'Chords', shortLabel: 'Chords', icon: Grid2x2 },
+  { to: '/metronome', label: 'Metronome', shortLabel: 'Tempo', icon: Gauge },
+  { to: '/aicoach', label: 'AI Coach', shortLabel: 'Coach', icon: Sparkles },
+  { to: '/vault', label: 'Riff Vault', shortLabel: 'Vault', icon: FolderHeart },
+]
 
 export function StudioShell() {
-  const navigate = useNavigate()
   const location = useLocation()
-  const { isDark, toggleTheme } = useTheme()
-  const { session, profile, isGuest, signOut, updatePreferences, openStreakModal } = useAuth()
+  const navigate = useNavigate()
+  const { isDark } = useTheme()
+  const { profile, session, isGuest, updatePreferences } = useAuth()
   const { onRouteChanged } = useTunaBuddy()
 
   useEffect(() => {
     onRouteChanged(location.pathname)
   }, [location.pathname, onRouteChanged])
 
-  const handleToggleTheme = () => {
-    const nextTheme = isDark ? 'light' : 'dark'
-    toggleTheme()
-    void updatePreferences({ theme_preference: nextTheme })
-  }
+  const handleAfterThemeToggle = useCallback(
+    (nextMode: ThemeMode) => {
+      void updatePreferences({ theme_preference: nextMode })
+    },
+    [updatePreferences],
+  )
 
-  const handleSwitchToSignIn = async () => {
-    await signOut()
-    navigate('/login', { replace: true })
-  }
-
-  const displayName = profile?.display_name || (isGuest ? 'Guest Musician' : 'Musician')
-  const streakCount = profile?.streak_count ?? 1
+  const displayName =
+    profile?.display_name ||
+    buildDefaultMusicianName(session?.email ?? '', isGuest)
+  const emailLabel = profile?.email || session?.email || 'Guest Studio'
+  const streakCount = profile?.streak_count ?? 0
+  const initials = displayName.trim().charAt(0).toUpperCase() || 'G'
 
   return (
-    <div className="relative min-h-screen bg-canvas text-text-primary flex flex-col md:flex-row overflow-x-hidden">
-      {/* 60fps Obsidian / Alabaster Cosmic Universe Canvas Backdrop */}
-      <CosmicUniverseCanvas />
+    <div
+      className={`relative min-h-[100dvh] w-full bg-canvas text-text-primary flex flex-col md:flex-row selection:bg-amber/25 ${
+        isDark ? 'dark' : ''
+      }`}
+    >
+      {/* Living Gravity-Well Canvas Behind Entire Workspace */}
+      <CosmicUniverseCanvas interactive />
 
-      {/* Desktop Studio Sidebar */}
-      <aside className="hidden md:flex md:w-72 md:flex-col md:justify-between md:fixed md:inset-y-0 md:left-0 z-30 border-r border-rim bg-surface/75 backdrop-blur-2xl px-4 py-6">
-        <div className="space-y-6">
-          {/* Brand Header */}
-          <div className="flex items-center gap-3 px-2">
-            <div className="h-10 w-10 rounded-full studio-card-elevated border border-amber/40 flex items-center justify-center overflow-hidden">
-              <img src="/tuna_bot.png" alt="MelodySync" className="h-7 w-7 object-contain" />
-            </div>
-            <div>
-              <h1 className="text-base font-extrabold tracking-tight text-text-primary leading-tight">
-                MelodySync
-              </h1>
-              <p className="text-[11px] font-medium text-text-muted tracking-wide">
-                Tune • Groove • Create
-              </p>
-            </div>
-          </div>
+      {/* Desktop Left Sidebar */}
+      <aside className="hidden md:flex md:w-72 md:shrink-0 md:flex-col md:sticky md:top-0 md:h-[100dvh] z-20 p-3.5">
+        <div className="flex h-full flex-col justify-between rounded-[26px] studio-card-elevated p-4">
+          <div className="space-y-5">
+            {/* Brand Header */}
+            <Link
+              to="/tuner"
+              className="flex items-center gap-3 px-1.5 py-1 rounded-2xl hover:bg-surface-hover/60 transition"
+            >
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber/12 border border-amber/30">
+                <img
+                  src="/tuna_bot.png"
+                  alt="MelodySync"
+                  className="h-7 w-7 object-contain"
+                />
+              </div>
+              <div className="min-w-0">
+                <span className="block font-display text-lg font-bold tracking-tight text-text-primary leading-tight">
+                  MelodySync
+                </span>
+                <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-text-muted">
+                  Acoustic Studio
+                </span>
+              </div>
+            </Link>
 
-          {/* Primary Navigation Links */}
-          <nav className="space-y-1.5" aria-label="Studio Navigation">
-            {PRIMARY_TABS.map((tab) => {
-              const Icon = tab.icon
-              const isActive = location.pathname === tab.path
-              return (
-                <NavLink
-                  key={tab.path}
-                  to={tab.path}
-                  className="relative flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition-colors"
-                >
-                  {isActive && (
-                    <motion.span
-                      layoutId="desktopNavCapsule"
-                      transition={MOTION_SPRINGS.liquidDock}
-                      className="absolute inset-0 rounded-2xl studio-dock-capsule"
-                    />
-                  )}
-                  <Icon
-                    className={`relative z-10 h-4 w-4 ${
-                      isActive ? 'text-amber' : 'text-text-muted'
-                    }`}
-                  />
-                  <span
-                    className={`relative z-10 ${
-                      isActive ? 'text-text-primary' : 'text-text-secondary'
+            {/* Primary Navigation */}
+            <nav aria-label="Primary studio navigation" className="space-y-1.5">
+              {DESKTOP_NAV_ITEMS.map((item) => {
+                const Icon = item.icon
+                const active = location.pathname === item.to
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    className={`relative flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
+                      active
+                        ? 'text-text-primary'
+                        : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover/50'
                     }`}
                   >
-                    {tab.label}
-                  </span>
-                </NavLink>
-              )
-            })}
-
-            <NavLink
-              to="/vault"
-              className="relative flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition-colors"
-            >
-              {location.pathname === '/vault' && (
-                <motion.span
-                  layoutId="desktopNavCapsule"
-                  transition={MOTION_SPRINGS.liquidDock}
-                  className="absolute inset-0 rounded-2xl studio-dock-capsule"
-                />
-              )}
-              <FolderKanban
-                className={`relative z-10 h-4 w-4 ${
-                  location.pathname === '/vault' ? 'text-amber' : 'text-text-muted'
-                }`}
-              />
-              <span
-                className={`relative z-10 ${
-                  location.pathname === '/vault' ? 'text-text-primary' : 'text-text-secondary'
-                }`}
-              >
-                Riff Vault
-              </span>
-            </NavLink>
-          </nav>
-        </div>
-
-        {/* Live User Profile Card + Guest Sync CTA + Theme Toggle */}
-        <div className="space-y-3">
-          <div className="rounded-[20px] studio-card p-3.5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => navigate('/profile')}
-                className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group"
-              >
-                <div className="h-9 w-9 rounded-full studio-card-elevated border border-amber/40 flex items-center justify-center shrink-0 text-xs font-bold text-amber">
-                  {displayName.charAt(0).toUpperCase()}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-text-primary truncate group-hover:text-amber transition-colors">
-                    {displayName}
-                  </p>
-                  <p className="text-[11px] text-text-muted truncate">
-                    {isGuest ? 'Offline Guest Mode' : session?.email}
-                  </p>
-                </div>
-              </button>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                transition={MOTION_SPRINGS.bouncyTap}
-                onClick={() => {
-                  navigate('/profile')
-                  openStreakModal()
-                }}
-                title="Daily Practice Streak"
-                className="inline-flex items-center gap-1 rounded-full bg-amber-soft border border-amber/35 px-2.5 py-1 text-[11px] font-bold text-amber shrink-0 cursor-pointer"
-              >
-                <Flame className="h-3 w-3" />
-                <span>{streakCount}</span>
-              </motion.button>
-            </div>
-
-            {isGuest && (
-              <StudioButton
-                variant="amber"
-                onClick={() => void handleSwitchToSignIn()}
-                className="w-full !py-2 !px-3 !text-xs !rounded-xl"
-              >
-                <LogIn className="h-3.5 w-3.5" />
-                Sign In to Sync
-              </StudioButton>
-            )}
+                    {active && (
+                      <motion.span
+                        layoutId="desktop-nav-active-capsule"
+                        transition={MOTION_SPRINGS.liquidDock}
+                        className="absolute inset-0 rounded-2xl studio-dock-capsule"
+                      />
+                    )}
+                    <Icon
+                      className={`relative z-10 h-4 w-4 ${
+                        active ? 'text-amber' : 'text-text-muted'
+                      }`}
+                    />
+                    <span className="relative z-10">{item.label}</span>
+                  </Link>
+                )
+              })}
+            </nav>
           </div>
 
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.96 }}
-            transition={MOTION_SPRINGS.bouncyTap}
-            onClick={handleToggleTheme}
-            className="w-full flex items-center justify-between rounded-2xl studio-card-elevated px-3.5 py-2.5 text-xs font-semibold text-text-primary cursor-pointer"
-          >
-            <span>{isDark ? 'Obsidian Dark' : 'Alabaster Day'}</span>
-            {isDark ? (
-              <Moon className="h-4 w-4 text-amber" />
-            ) : (
-              <Sun className="h-4 w-4 text-amber" />
+          {/* Bottom User & Theme Controls */}
+          <div className="space-y-3 pt-4 border-t border-glass-border">
+            {isGuest && (
+              <button
+                type="button"
+                onClick={() => navigate('/login')}
+                className="w-full flex items-center justify-center gap-2 rounded-2xl px-3 py-2 text-xs font-semibold bg-amber text-[#09090B] shadow-md hover:brightness-105 transition cursor-pointer"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                Sign In to Sync Cloud
+              </button>
             )}
-          </motion.button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/profile')}
+              className="w-full flex items-center justify-between gap-2.5 rounded-2xl p-2.5 liquid-glass-pill text-left hover:bg-surface-hover transition cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber/18 border border-amber/35 font-display text-sm font-bold text-amber">
+                  {initials}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-text-primary">
+                    {displayName}
+                  </p>
+                  <p className="truncate text-[10px] text-text-muted">
+                    {isGuest ? 'Offline Guest' : emailLabel}
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber/15 border border-amber/30 px-2 py-0.5 text-[11px] font-bold text-amber">
+                <Flame className="h-3 w-3" />
+                {streakCount}
+              </span>
+            </button>
+
+            <ScenicThemeToggle
+              onAfterToggle={handleAfterThemeToggle}
+              className="w-full"
+            />
+          </div>
         </div>
       </aside>
 
-      {/* Mobile Top Studio Header */}
-      <header className="md:hidden relative z-20 flex items-center justify-between px-4 pt-3.5 pb-1">
-        <div className="flex items-center gap-2">
-          <div className="h-8 w-8 rounded-full studio-card-elevated border border-amber/40 flex items-center justify-center">
-            <img src="/tuna_bot.png" alt="MelodySync" className="h-5 w-5 object-contain" />
-          </div>
-          <span className="text-sm font-extrabold tracking-tight text-text-primary">
-            MelodySync
-          </span>
-        </div>
+      {/* Mobile Compact Header */}
+      <header className="md:hidden sticky top-0 z-30 px-3 pt-2.5">
+        <div className="flex items-center justify-between rounded-2xl studio-dock-glass px-3.5 py-2">
+          <Link to="/tuner" className="flex items-center gap-2">
+            <img
+              src="/tuna_bot.png"
+              alt="MelodySync"
+              className="h-7 w-7 object-contain"
+            />
+            <span className="font-display text-base font-bold text-text-primary">
+              MelodySync
+            </span>
+          </Link>
 
-        <div className="flex items-center gap-2">
-          {isGuest && (
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => void handleSwitchToSignIn()}
-              className="inline-flex items-center gap-1 rounded-full bg-amber text-[#1A1000] px-2.5 py-1 text-[11px] font-bold cursor-pointer"
+              onClick={() => navigate('/profile')}
+              aria-label="Open profile and streak"
+              className="inline-flex items-center gap-1 rounded-full liquid-glass-pill px-2.5 py-1 text-xs font-bold text-amber cursor-pointer"
             >
-              <LogIn className="h-3 w-3" />
-              <span>Sign In</span>
+              <Flame className="h-3.5 w-3.5" />
+              {streakCount}
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => navigate('/vault')}
-            aria-label="Open Riff Vault"
-            className={`h-8 w-8 rounded-full studio-card-elevated flex items-center justify-center cursor-pointer ${
-              location.pathname === '/vault' ? 'border-amber/60 text-amber' : 'text-text-secondary'
-            }`}
-          >
-            <FolderKanban className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              navigate('/profile')
-              openStreakModal()
-            }}
-            className="inline-flex items-center gap-1 rounded-full bg-amber-soft border border-amber/35 px-2.5 py-1 text-[11px] font-bold text-amber cursor-pointer"
-          >
-            <Flame className="h-3 w-3" />
-            <span>{streakCount}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleToggleTheme}
-            aria-label="Toggle theme"
-            className="h-8 w-8 rounded-full studio-card-elevated flex items-center justify-center text-amber cursor-pointer"
-          >
-            {isDark ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
-          </button>
+            <ScenicThemeToggle
+              compact
+              onAfterToggle={handleAfterThemeToggle}
+            />
+          </div>
         </div>
       </header>
 
       {/* Main Content Stage */}
-      <main className="relative z-10 flex-1 md:pl-72 pb-28 md:pb-12">
-        <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 pt-3 sm:pt-7">
+      <main className="relative z-10 flex-1 min-w-0 px-3 sm:px-5 lg:px-6 pt-3 pb-24 md:py-4 md:h-[100dvh] md:overflow-y-auto">
+        <div className="mx-auto w-full max-w-6xl">
           <AnimatePresence mode="wait">
             <motion.div
               key={location.pathname}
-              initial={{ opacity: 0, y: 10, scale: 0.985 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.985 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="gpu-layer"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             >
               <Outlet />
             </motion.div>
@@ -280,53 +233,43 @@ export function StudioShell() {
         </div>
       </main>
 
-      {/* Mobile Liquid Glass Bottom Dock */}
-      <div className="md:hidden fixed inset-x-0 bottom-0 z-30 px-4 pb-4 pt-2 pointer-events-none">
-        <nav
-          aria-label="Mobile Studio Dock"
-          className="pointer-events-auto mx-auto max-w-md h-[58px] rounded-[29px] studio-dock-glass grid grid-cols-5 p-1"
-        >
-          {PRIMARY_TABS.map((tab) => {
-            const Icon = tab.icon
-            const isActive = location.pathname === tab.path
+      {/* Mobile Liquid Glass Floating Dock */}
+      <nav
+        aria-label="Mobile studio dock"
+        className="md:hidden fixed bottom-3 inset-x-3 z-40"
+      >
+        <div className="mx-auto max-w-md flex items-center justify-between gap-1 rounded-[26px] studio-dock-glass p-1.5">
+          {MOBILE_DOCK_ITEMS.map((item) => {
+            const Icon = item.icon
+            const active = location.pathname === item.to
             return (
-              <NavLink
-                key={tab.path}
-                to={tab.path}
-                className="relative flex flex-col items-center justify-center rounded-[25px] select-none"
+              <Link
+                key={item.to}
+                to={item.to}
+                className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 rounded-[20px] py-1.5 text-[10px] font-semibold transition-colors ${
+                  active ? 'text-text-primary' : 'text-text-secondary'
+                }`}
               >
-                {isActive && (
+                {active && (
                   <motion.span
-                    layoutId="mobileDockCapsule"
+                    layoutId="mobile-dock-lens-pill"
                     transition={MOTION_SPRINGS.liquidDock}
-                    className="absolute inset-0 rounded-[25px] studio-dock-capsule"
+                    className="absolute inset-0 rounded-[20px] studio-dock-capsule"
                   />
                 )}
-                <motion.div
-                  animate={{ scale: isActive ? 1.06 : 0.96 }}
-                  transition={MOTION_SPRINGS.bouncyTap}
-                  className="relative z-10 flex flex-col items-center justify-center"
-                >
-                  <Icon
-                    className={`h-[18px] w-[18px] ${
-                      isActive ? 'text-amber' : 'text-text-muted'
-                    }`}
-                  />
-                  <span
-                    className={`mt-0.5 text-[10px] leading-none ${
-                      isActive ? 'font-bold text-text-primary' : 'font-medium text-text-muted'
-                    }`}
-                  >
-                    {tab.label}
-                  </span>
-                </motion.div>
-              </NavLink>
+                <Icon
+                  className={`relative z-10 h-4 w-4 ${
+                    active ? 'text-amber' : 'text-text-muted'
+                  }`}
+                />
+                <span className="relative z-10 truncate">{item.shortLabel}</span>
+              </Link>
             )
           })}
-        </nav>
-      </div>
+        </div>
+      </nav>
 
-      {/* Persistent Draggable Floating Tuna Mascot */}
+      {/* Evasive Liquid Glass Tuna Mascot active on every route */}
       <FloatingTunaMascot />
     </div>
   )

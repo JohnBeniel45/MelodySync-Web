@@ -1,384 +1,434 @@
-import { AnimatePresence, motion, useAnimationControls } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
-  Flame,
+  Bot,
+  ChevronRight,
+  FolderHeart,
   Gauge,
-  Heart,
-  RotateCcw,
-  SlidersVertical,
+  Grid2x2,
+  Mic,
   Sparkles,
   X,
 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { useAuth } from '../../hooks/useAuth'
 import { useTunaBuddy } from '../../hooks/useTunaBuddy'
-import type { StreakStatusMode, TunaMood } from '../../types/melodysync'
+import type { TunaMood } from '../../types/melodysync'
 import { MOTION_SPRINGS } from '../../utils/designTokens'
+import { StudioModal } from '../ui/StudioPrimitives'
 
-export function TunaBotBadge({ label = 'Tuna Ready' }: { label?: string }) {
+type CornerKey = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'
+
+interface CornerCoords {
+  x: number
+  y: number
+}
+
+interface EscapeSpark {
+  id: number
+  x: number
+  y: number
+  dx: number
+  dy: number
+  glyph: '♪' | '♫'
+}
+
+const TUNA_BUTTON_SIZE = 56
+const EVASION_RADIUS_PX = 280
+const FLEE_COOLDOWN_MS = 460
+
+function computeSafeCorners(vw: number, vh: number): Record<CornerKey, CornerCoords> {
+  const isDesktop = vw >= 768
+  const leftEdge = isDesktop ? 304 : 16
+  const rightEdge = Math.max(leftEdge + 80, vw - TUNA_BUTTON_SIZE - 20)
+  const topEdge = isDesktop ? 22 : 76
+  const bottomEdge = Math.max(
+    topEdge + 80,
+    vh - TUNA_BUTTON_SIZE - (isDesktop ? 24 : 96),
+  )
+
+  return {
+    'bottom-right': { x: rightEdge, y: bottomEdge },
+    'bottom-left': { x: leftEdge, y: bottomEdge },
+    'top-right': { x: rightEdge, y: topEdge },
+    'top-left': { x: leftEdge, y: topEdge },
+  }
+}
+
+export function TunaBotBadge({
+  mood = 'HAPPY',
+  sizeClass = 'h-10 w-10',
+}: {
+  mood?: TunaMood
+  sizeClass?: string
+}) {
+  const glowColor =
+    mood === 'EXCITED' || mood === 'CHEER'
+      ? 'shadow-[0_0_24px_rgba(16,185,129,0.38)] border-emerald-400/50'
+      : mood === 'SAD'
+        ? 'shadow-[0_0_24px_rgba(244,63,94,0.35)] border-rose-400/50'
+        : 'shadow-[0_0_22px_rgba(245,158,11,0.34)] border-amber/40'
+
   return (
-    <motion.div
-      animate={{ y: [-2.5, 2.5, -2.5] }}
-      transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
-      className="inline-flex items-center gap-2 rounded-full studio-card-elevated px-3 py-1.5 gpu-layer max-w-[155px]"
+    <div
+      className={`relative flex items-center justify-center rounded-2xl bg-surface-elevated border backdrop-blur-xl ${glowColor} ${sizeClass}`}
     >
       <img
         src="/tuna_bot.png"
         alt="Tuna Bot"
-        className="h-6 w-6 rounded-full object-contain shrink-0"
+        className="h-4/5 w-4/5 object-contain select-none"
       />
-      <span className="text-xs font-semibold text-text-primary truncate">{label}</span>
-    </motion.div>
+    </div>
   )
-}
-
-interface PracticePrompt {
-  label: string
-  route: '/tuner' | '/chords' | '/metronome' | '/aicoach'
-  mood: TunaMood
-  reaction: string
-}
-
-const PRACTICE_PROMPTS: PracticePrompt[] = [
-  {
-    label: 'Warm up: C → G → Am → F at 88 BPM',
-    route: '/chords',
-    mood: 'EXCITED',
-    reaction: 'Great choice! Try slow clean transitions between C, G, Am, and F.',
-  },
-  {
-    label: 'Check E2–E4 intonation in Guitar Tuner',
-    route: '/tuner',
-    mood: 'FOCUSED',
-    reaction: 'Pluck each open string softly and lock every needle into green!',
-  },
-  {
-    label: 'Lock 120 BPM 4/4 pocket drill',
-    route: '/metronome',
-    mood: 'FOCUSED',
-    reaction: 'Count 1-2-3-4 aloud with the accented downbeat click!',
-  },
-]
-
-function resolveVisualMood(
-  streakModalStatus: StreakStatusMode | null,
-  streakCount: number,
-  bubbleMood: TunaMood,
-): {
-  label: string
-  borderClass: string
-  badgeClass: string
-  streakTone: StreakStatusMode
-} {
-  if (streakModalStatus === 'ANGRY') {
-    return {
-      label: 'Mad • Practice Now',
-      borderClass: 'border-error/70',
-      badgeClass: 'bg-error/15 text-error border-error/35',
-      streakTone: 'ANGRY',
-    }
-  }
-  if (streakModalStatus === 'HAPPY' || streakCount >= 2) {
-    return {
-      label: `${bubbleMood === 'EXCITED' ? 'Hyped' : 'Happy'} • ${streakCount}d Streak`,
-      borderClass: 'border-amber/75',
-      badgeClass: 'bg-amber-soft text-amber border-amber/35',
-      streakTone: 'HAPPY',
-    }
-  }
-  return {
-    label:
-      bubbleMood === 'FOCUSED'
-        ? 'Focus'
-        : bubbleMood === 'EXCITED'
-          ? 'Hyped'
-          : bubbleMood === 'CHEER'
-            ? 'Buddy'
-            : 'Normal',
-    borderClass: bubbleMood === 'EXCITED' ? 'border-live/60' : 'border-amber/50',
-    badgeClass:
-      bubbleMood === 'EXCITED'
-        ? 'bg-live/15 text-live border-live/35'
-        : 'bg-surface-elevated text-amber border-rim',
-    streakTone: 'NORMAL',
-  }
 }
 
 export function FloatingTunaMascot() {
-  const location = useLocation()
   const navigate = useNavigate()
-  const { profile, streakModalStatus } = useAuth()
-  const { bubble, react, dismissBubble } = useTunaBuddy()
+  const location = useLocation()
+  const { bubble, dismissBubble } = useTunaBuddy()
 
-  const constraintsRef = useRef<HTMLDivElement | null>(null)
-  const didDragRef = useRef(false)
+  const buttonRef = useRef<HTMLButtonElement | null>(null)
+  const lastFleeAtRef = useRef(0)
+  const sparkCounterRef = useRef(0)
+  const timersRef = useRef<number[]>([])
 
-  const [isOpen, setIsOpen] = useState(false)
-  const [dragKey, setDragKey] = useState(0)
-  const [hasMoved, setHasMoved] = useState(false)
-  const spinControls = useAnimationControls()
+  const [corner, setCorner] = useState<CornerKey>('bottom-right')
+  const [flightTilt, setFlightTilt] = useState(0)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [escapeSparks, setEscapeSparks] = useState<EscapeSpark[]>([])
+  const [viewport, setViewport] = useState(() => ({
+    vw: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    vh: typeof window !== 'undefined' ? window.innerHeight : 720,
+  }))
 
-  const streakCount = profile?.streak_count ?? 1
+  useEffect(() => {
+    const onResize = () => {
+      setViewport({
+        vw: window.innerWidth,
+        vh: window.innerHeight,
+      })
+    }
+    window.addEventListener('resize', onResize)
+    const activeTimers = timersRef.current
+    return () => {
+      window.removeEventListener('resize', onResize)
+      activeTimers.forEach((id) => window.clearTimeout(id))
+      activeTimers.length = 0
+    }
+  }, [])
 
-  const moodMeta = useMemo(
-    () => resolveVisualMood(streakModalStatus, streakCount, bubble.mood),
-    [streakModalStatus, streakCount, bubble.mood],
+  const safeCorners = useMemo(
+    () => computeSafeCorners(viewport.vw, viewport.vh),
+    [viewport.vh, viewport.vw],
   )
 
-  // Hide floating mascot inside AI Coach screen where Tuna already leads the header/stage
-  if (location.pathname === '/aicoach') {
-    return null
-  }
+  const currentPos = safeCorners[corner]
+  const isRightSide = corner === 'bottom-right' || corner === 'top-right'
+  const isBottomSide = corner === 'bottom-right' || corner === 'bottom-left'
 
-  const handlePetAndSpin = () => {
-    react('HAPPY', 'Wheee! Keep those strings ringing!')
-    void spinControls.start({
-      rotateY: [0, 360],
-      y: [0, -14, 0],
-      scale: [1, 1.12, 1],
-      transition: { duration: 0.65, ease: [0.22, 1, 0.36, 1] },
-    })
-  }
+  const spawnTakeoffSparks = useCallback((originX: number, originY: number) => {
+    const nextId = sparkCounterRef.current + 1
+    sparkCounterRef.current = nextId
+    const created: EscapeSpark[] = [
+      {
+        id: nextId * 10 + 1,
+        x: originX + 20,
+        y: originY + 18,
+        dx: -24,
+        dy: -28,
+        glyph: '♪',
+      },
+      {
+        id: nextId * 10 + 2,
+        x: originX + 34,
+        y: originY + 28,
+        dx: 26,
+        dy: -22,
+        glyph: '♫',
+      },
+    ]
+    setEscapeSparks((prev) => [...prev.slice(-4), ...created])
 
-  const handleResetPosition = () => {
-    setHasMoved(false)
-    setDragKey((prev) => prev + 1)
-  }
+    const timerId = window.setTimeout(() => {
+      const ids = new Set(created.map((s) => s.id))
+      setEscapeSparks((prev) => prev.filter((s) => !ids.has(s.id)))
+    }, 620)
+    timersRef.current.push(timerId)
+  }, [])
 
-  const handlePromptClick = (item: PracticePrompt) => {
-    react(item.mood, item.reaction)
-    setIsOpen(false)
-    navigate(item.route)
-  }
+  const triggerFleeFrom = useCallback(
+    (px: number, py: number) => {
+      const now = performance.now()
+      if (now - lastFleeAtRef.current < FLEE_COOLDOWN_MS) return
+
+      const center = {
+        x: currentPos.x + TUNA_BUTTON_SIZE / 2,
+        y: currentPos.y + TUNA_BUTTON_SIZE / 2,
+      }
+      const dist = Math.hypot(center.x - px, center.y - py)
+      if (dist > EVASION_RADIUS_PX) return
+
+      // Pick the farthest safe corner from (px, py)
+      let bestCorner: CornerKey = corner
+      let maxDist = dist
+      const keys: CornerKey[] = [
+        'bottom-right',
+        'bottom-left',
+        'top-right',
+        'top-left',
+      ]
+      for (const candidate of keys) {
+        if (candidate === corner) continue
+        const cPos = safeCorners[candidate]
+        const cDist = Math.hypot(
+          cPos.x + TUNA_BUTTON_SIZE / 2 - px,
+          cPos.y + TUNA_BUTTON_SIZE / 2 - py,
+        )
+        if (cDist > maxDist) {
+          maxDist = cDist
+          bestCorner = candidate
+        }
+      }
+
+      if (bestCorner === corner) return
+      lastFleeAtRef.current = now
+
+      const targetPos = safeCorners[bestCorner]
+      const horizontalDelta = targetPos.x - currentPos.x
+      setFlightTilt(horizontalDelta >= 0 ? 14 : -14)
+      spawnTakeoffSparks(currentPos.x, currentPos.y)
+      setCorner(bestCorner)
+
+      const tiltTimerId = window.setTimeout(() => {
+        setFlightTilt(0)
+      }, 420)
+      timersRef.current.push(tiltTimerId)
+    },
+    [corner, currentPos.x, currentPos.y, safeCorners, spawnTakeoffSparks],
+  )
+
+  useEffect(() => {
+    if (menuOpen) return
+
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null
+      if (target && buttonRef.current?.contains(target)) {
+        return
+      }
+      triggerFleeFrom(e.clientX, e.clientY)
+    }
+
+    const onFocusOrKey = (e: Event) => {
+      const target = e.target as HTMLElement | null
+      if (!target || buttonRef.current?.contains(target)) return
+      if (typeof target.getBoundingClientRect !== 'function') return
+      const rect = target.getBoundingClientRect()
+      if (rect.width === 0 && rect.height === 0) return
+      triggerFleeFrom(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
+      )
+    }
+
+    window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('focusin', onFocusOrKey, true)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('focusin', onFocusOrKey, true)
+    }
+  }, [menuOpen, triggerFleeFrom])
+
+  const quickActions = [
+    {
+      label: 'Ask Tuna AI',
+      to: '/aicoach',
+      icon: Bot,
+    },
+    {
+      label: 'Guitar Tuner',
+      to: '/tuner',
+      icon: Mic,
+    },
+    {
+      label: 'Chord Library',
+      to: '/chords',
+      icon: Grid2x2,
+    },
+    {
+      label: 'Metronome',
+      to: '/metronome',
+      icon: Gauge,
+    },
+    {
+      label: 'Riff Vault',
+      to: '/vault',
+      icon: FolderHeart,
+    },
+  ].filter((item) => item.to !== location.pathname)
 
   return (
-    <div
-      ref={constraintsRef}
-      className="pointer-events-none fixed inset-3 z-40"
-      aria-live="polite"
-    >
+    <>
+      {/* Trailing Musical Sparks on Takeoff */}
+      <AnimatePresence>
+        {escapeSparks.map((spark) => (
+          <motion.span
+            key={spark.id}
+            initial={{ x: spark.x, y: spark.y, opacity: 0.95, scale: 0.9 }}
+            animate={{
+              x: spark.x + spark.dx,
+              y: spark.y + spark.dy,
+              opacity: 0,
+              scale: 1.35,
+            }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.55, ease: 'easeOut' }}
+            aria-hidden="true"
+            className="pointer-events-none fixed left-0 top-0 z-[58] font-bold text-amber text-sm select-none"
+          >
+            {spark.glyph}
+          </motion.span>
+        ))}
+      </AnimatePresence>
+
+      {/* Spring-Gliding Floating Tuna Companion (Active on EVERY route) */}
       <motion.div
-        key={dragKey}
-        drag
-        dragConstraints={constraintsRef}
-        dragMomentum={false}
-        dragElastic={0.14}
-        onDragStart={() => {
-          didDragRef.current = true
-          setHasMoved(true)
+        animate={{
+          x: currentPos.x,
+          y: currentPos.y,
         }}
-        onDragEnd={() => {
-          window.setTimeout(() => {
-            didDragRef.current = false
-          }, 90)
+        transition={{
+          type: 'spring',
+          stiffness: 240,
+          damping: 22,
+          mass: 0.85,
         }}
-        className="pointer-events-auto fixed bottom-20 right-4 md:bottom-6 md:right-6 flex flex-col items-end gap-2.5 touch-none select-none"
+        className="fixed left-0 top-0 z-[59]"
       >
-        {/* Quick-Tip Popover */}
+        {/* Contextual Speech Bubble anchored toward viewport interior */}
         <AnimatePresence>
-          {isOpen && (
+          {bubble.showBubble && bubble.message && !menuOpen && (
             <motion.div
-              key="tuna-popover"
-              initial={{ opacity: 0, y: 12, scale: 0.92 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 10, scale: 0.92 }}
-              transition={MOTION_SPRINGS.studioCard}
-              className="w-[292px] sm:w-[312px] rounded-[24px] studio-card backdrop-blur-2xl p-4 shadow-2xl gpu-layer"
+              key={bubble.eventNonce}
+              initial={{ opacity: 0, scale: 0.9, y: isBottomSide ? 8 : -8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.92 }}
+              transition={MOTION_SPRINGS.bouncyTap}
+              className={`absolute w-56 rounded-2xl p-3 studio-card-elevated shadow-xl ${
+                isRightSide ? 'right-0' : 'left-0'
+              } ${isBottomSide ? 'bottom-16' : 'top-16'}`}
             >
               <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="h-10 w-10 rounded-full studio-card-elevated border border-amber/40 p-1.5 flex items-center justify-center shrink-0">
-                    <img
-                      src="/tuna_bot.png"
-                      alt="Tuna Bot"
-                      className="h-full w-full object-contain"
-                    />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-bold text-text-primary">Tuna</span>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${moodMeta.badgeClass}`}
-                      >
-                        {moodMeta.label}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-text-muted mt-0.5 inline-flex items-center gap-1">
-                      <Flame className="h-3 w-3 text-amber" />
-                      {moodMeta.streakTone === 'ANGRY'
-                        ? 'Streak broken—let’s tune up now!'
-                        : `${streakCount}-day practice streak active`}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1">
-                  {hasMoved && (
-                    <button
-                      type="button"
-                      onClick={handleResetPosition}
-                      title="Dock Tuna back to corner"
-                      className="h-7 w-7 rounded-full studio-card-elevated flex items-center justify-center text-text-muted hover:text-text-primary cursor-pointer"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setIsOpen(false)}
-                    aria-label="Close Tuna popover"
-                    className="h-7 w-7 rounded-full studio-card-elevated flex items-center justify-center text-text-muted hover:text-text-primary cursor-pointer"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              <p className="mt-3 text-xs text-text-secondary leading-relaxed">
-                {moodMeta.streakTone === 'ANGRY'
-                  ? 'My digital strings went flat while you were away! Run a quick 2-minute tuner or chord session.'
-                  : bubble.message}
-              </p>
-
-              {/* Practice Prompts */}
-              <div className="mt-3 space-y-1.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
-                  Quick Practice Prompts
+                <p className="text-xs leading-relaxed text-text-primary font-medium">
+                  {bubble.message}
                 </p>
-                {PRACTICE_PROMPTS.map((item) => (
-                  <button
-                    key={item.label}
-                    type="button"
-                    onClick={() => handlePromptClick(item)}
-                    className="w-full text-left rounded-xl studio-card-elevated px-3 py-2 text-xs font-medium text-text-primary hover:border-amber/50 transition-colors cursor-pointer"
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Quick Navigation + Pet */}
-              <div className="mt-3.5 pt-3 border-t border-rim flex items-center justify-between gap-1.5">
                 <button
                   type="button"
-                  onClick={handlePetAndSpin}
-                  className="inline-flex items-center gap-1 rounded-full studio-card-elevated px-2.5 py-1.5 text-[11px] font-semibold text-text-primary hover:border-error/50 cursor-pointer"
+                  onClick={dismissBubble}
+                  aria-label="Dismiss Tuna tip"
+                  className="shrink-0 rounded-full p-1 text-text-muted hover:text-text-primary hover:bg-surface-hover transition cursor-pointer"
                 >
-                  <Heart className="h-3 w-3 text-error" />
-                  <span>Pet</span>
+                  <X className="h-3 w-3" />
                 </button>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsOpen(false)
-                      navigate('/tuner')
-                    }}
-                    className="inline-flex items-center gap-1 rounded-full studio-card-elevated px-2.5 py-1.5 text-[11px] font-semibold text-text-primary hover:border-amber/50 cursor-pointer"
-                  >
-                    <SlidersVertical className="h-3 w-3 text-amber" />
-                    <span>Tuner</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsOpen(false)
-                      navigate('/metronome')
-                    }}
-                    className="inline-flex items-center gap-1 rounded-full studio-card-elevated px-2.5 py-1.5 text-[11px] font-semibold text-text-primary hover:border-amber/50 cursor-pointer"
-                  >
-                    <Gauge className="h-3 w-3 text-amber" />
-                    <span>Tempo</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsOpen(false)
-                      navigate('/aicoach')
-                    }}
-                    className="inline-flex items-center gap-1 rounded-full bg-cta-bg text-cta-text px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
-                  >
-                    <Sparkles className="h-3 w-3" />
-                    <span>Chat</span>
-                  </button>
-                </div>
               </div>
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Bottom Row: Auto-Dismissing Speech Pill + Draggable Tuna Orb */}
-        <div className="flex items-center gap-2.5">
-          <AnimatePresence>
-            {!isOpen && bubble.showBubble && (
-              <motion.div
-                key={`pill-${bubble.eventNonce}`}
-                initial={{ opacity: 0, x: 14, scale: 0.9 }}
-                animate={{ opacity: 1, x: 0, scale: 1 }}
-                exit={{ opacity: 0, x: 10, scale: 0.9 }}
-                transition={MOTION_SPRINGS.studioCard}
-                className="max-w-[205px] rounded-2xl studio-card backdrop-blur-xl px-3 py-2 shadow-xl flex items-start gap-2 gpu-layer"
-              >
-                <button
-                  type="button"
-                  onClick={() => setIsOpen(true)}
-                  className="flex-1 text-left cursor-pointer"
-                >
-                  <p className="text-[10px] font-bold text-amber uppercase tracking-wide">
-                    {moodMeta.label}
-                  </p>
-                  <p className="text-[11px] text-text-primary leading-snug mt-0.5">
-                    {bubble.message}
-                  </p>
-                </button>
-                <button
-                  type="button"
-                  onClick={dismissBubble}
-                  aria-label="Dismiss Tuna tip"
-                  className="text-text-muted hover:text-text-primary cursor-pointer pt-0.5"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          <motion.button
-            type="button"
-            aria-label="Open Tuna Bot Studio Companion"
-            animate={spinControls}
-            whileHover={{ scale: 1.08 }}
-            whileTap={{ scale: 0.91 }}
-            transition={MOTION_SPRINGS.bouncyTap}
-            onClick={() => {
-              if (didDragRef.current) return
-              setIsOpen((prev) => !prev)
-            }}
-            className={`relative h-[60px] w-[60px] rounded-full studio-card-elevated border-2 ${moodMeta.borderClass} shadow-2xl flex items-center justify-center cursor-grab active:cursor-grabbing gpu-layer`}
-          >
-            <motion.img
-              src="/tuna_bot.png"
-              alt="Tuna Bot"
-              animate={{
-                y: [-2.5, 2.5, -2.5],
-                rotate: moodMeta.streakTone === 'ANGRY' ? [-5, 5, -5] : [-2, 2, -2],
-              }}
-              transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
-              className="h-11 w-11 object-contain pointer-events-none"
-            />
-            <span
-              className={`absolute -top-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-canvas ${
-                moodMeta.streakTone === 'ANGRY'
-                  ? 'bg-error'
-                  : moodMeta.streakTone === 'HAPPY'
-                    ? 'bg-amber'
-                    : 'bg-live'
-              }`}
-            />
-          </motion.button>
-        </div>
+        {/* Tactile Liquid Glass Mascot Trigger */}
+        <motion.button
+          ref={buttonRef}
+          type="button"
+          onClick={() => setMenuOpen(true)}
+          animate={{
+            rotate: flightTilt,
+            y: [0, -3.5, 0],
+          }}
+          transition={{
+            rotate: { type: 'spring', stiffness: 320, damping: 18 },
+            y: { duration: 2.8, repeat: Infinity, ease: 'easeInOut' },
+          }}
+          whileHover={{ scale: 1.07 }}
+          whileTap={{ scale: 0.93 }}
+          aria-label="Open Tuna Studio Assistant"
+          className="relative flex h-14 w-14 items-center justify-center rounded-full studio-card-elevated border border-amber/40 shadow-[0_12px_32px_rgba(245,158,11,0.22)] cursor-pointer group"
+        >
+          <span
+            aria-hidden="true"
+            className="absolute inset-0 rounded-full bg-amber/12 opacity-0 group-hover:opacity-100 transition-opacity"
+          />
+          <img
+            src="/tuna_bot.png"
+            alt="Tuna Bot"
+            className="h-9 w-9 object-contain select-none"
+          />
+          {bubble.showBubble && (
+            <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-amber border-2 border-canvas shadow-[0_0_8px_var(--ms-amber)]" />
+          )}
+        </motion.button>
       </motion.div>
-    </div>
+
+      {/* Viewport-Safe Quick Studio Modal via Portal */}
+      <StudioModal
+        isOpen={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        maxWidthClass="max-w-sm"
+      >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <TunaBotBadge
+                mood={bubble.mood}
+                sizeClass="h-12 w-12"
+              />
+              <div>
+                <h2 className="font-display text-lg font-bold text-text-primary flex items-center gap-1.5">
+                  Tuna Studio Buddy
+                  <Sparkles className="h-4 w-4 text-amber" />
+                </h2>
+                <p className="text-xs text-text-muted">
+                  Smart companion • Jump to any tool
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMenuOpen(false)}
+              aria-label="Close Tuna assistant"
+              className="rounded-full p-1.5 liquid-glass-pill text-text-secondary hover:text-text-primary cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          {bubble.message && (
+            <div className="rounded-2xl bg-amber/10 border border-amber/25 px-3.5 py-2.5 text-xs text-text-primary leading-relaxed">
+              {bubble.message}
+            </div>
+          )}
+
+          <div className="space-y-2">
+            {quickActions.map((action) => {
+              const Icon = action.icon
+              return (
+                <button
+                  key={action.to}
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    navigate(action.to)
+                  }}
+                  className="w-full flex items-center justify-between rounded-2xl px-3.5 py-2.5 liquid-glass-pill text-left text-sm font-medium text-text-primary hover:bg-surface-hover transition cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="h-4 w-4 text-amber" />
+                    {action.label}
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-text-muted" />
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </StudioModal>
+    </>
   )
 }

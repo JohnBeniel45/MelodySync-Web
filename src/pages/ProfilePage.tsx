@@ -1,535 +1,492 @@
-import { AnimatePresence, motion } from 'framer-motion'
+import { motion } from 'framer-motion'
 import {
   CheckCircle2,
-  ChevronRight,
   Cloud,
   CloudOff,
+  Crosshair,
   Edit3,
   Flame,
-  FolderKanban,
-  Gauge,
+  FolderHeart,
+  LogIn,
   LogOut,
-  Moon,
-  Sun,
+  Sparkles,
   Trophy,
-  User,
   Vibrate,
   X,
 } from 'lucide-react'
-import { useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { StudioButton, StudioCard, StudioPill } from '../components/ui/StudioPrimitives'
+import { TunaBotBadge } from '../components/tuna/TunaBotBadge'
+import { ScenicThemeToggle } from '../components/ui/ScenicThemeToggle'
+import { StudioCard, StudioModal } from '../components/ui/StudioPrimitives'
 import { useAuth } from '../hooks/useAuth'
-import { useTheme } from '../hooks/useTheme'
-import type { ConcertPitchHz, StreakStatusMode } from '../types/melodysync'
-import { MOTION_SPRINGS } from '../utils/designTokens'
+import { useToast } from '../hooks/useToast'
+import { buildDefaultMusicianName } from '../services/profileService'
+import { vaultService } from '../services/vaultService'
+import type { ThemeMode } from '../types/melodysync'
 
-const PITCH_OPTIONS: ConcertPitchHz[] = [432, 440, 444]
-const MILESTONES = [3, 7, 14, 30, 100] as const
+const TROPHY_MILESTONES = [3, 7, 14, 30, 60, 100] as const
 
 function getLocalTodayIso(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-    d.getDate(),
-  ).padStart(2, '0')}`
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
 }
 
 export function ProfilePage() {
   const navigate = useNavigate()
-  const { isDark, toggleTheme } = useTheme()
   const {
-    session,
     profile,
+    session,
     isGuest,
     isProfileSyncing,
     streakModalStatus,
-    openStreakModal,
     dismissStreakModal,
+    openStreakModal,
     logPracticeCheckIn,
+    signOut,
     updateDisplayName,
     updatePreferences,
-    signOut,
   } = useAuth()
+  const { showToast } = useToast()
 
-  const [isEditNameOpen, setIsEditNameOpen] = useState(false)
-  const [nameInput, setNameInput] = useState('')
-  const [isSavingName, setIsSavingName] = useState(false)
-  const [isCheckingIn, setIsCheckingIn] = useState(false)
+  const [riffCount, setRiffCount] = useState(0)
+  const [editModalOpen, setEditModalOpen] = useState(false)
+  const [draftName, setDraftName] = useState('')
+  const [savingName, setSavingName] = useState(false)
 
-  const musicianName = profile?.display_name || (isGuest ? 'Guest Musician' : 'Musician')
-  const streakCount = profile?.streak_count ?? 1
-  const referencePitchHz = profile?.reference_pitch_hz ?? 440
+  const ownerEmail =
+    isGuest || !session?.email ? 'guest' : session.email.trim().toLowerCase()
+
+  useEffect(() => {
+    const unsubscribe = vaultService.subscribeToRiffs(
+      ownerEmail,
+      isGuest,
+      (riffs) => {
+        setRiffCount(riffs.length)
+      },
+    )
+    return () => unsubscribe()
+  }, [isGuest, ownerEmail])
+
+  const displayName =
+    profile?.display_name ||
+    buildDefaultMusicianName(session?.email ?? '', isGuest)
+  const emailLabel = profile?.email || session?.email || 'Guest Musician'
+  const streakCount = Math.max(1, profile?.streak_count ?? 1)
+  const todayIso = getLocalTodayIso()
+  const checkedInToday = profile?.last_streak_date === todayIso
+
+  const nextMilestone =
+    TROPHY_MILESTONES.find((m) => streakCount < m) ?? 100
+  const milestonePct = Math.min(
+    100,
+    Math.round((streakCount / nextMilestone) * 100),
+  )
+
+  const handleOpenEditName = useCallback(() => {
+    setDraftName(displayName)
+    setEditModalOpen(true)
+  }, [displayName])
+
+  const handleSaveName = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault()
+      const clean = draftName.trim()
+      if (!clean) {
+        showToast('Please enter a display name.', 'error')
+        return
+      }
+      setSavingName(true)
+      const ok = await updateDisplayName(clean)
+      setSavingName(false)
+      if (ok) {
+        setEditModalOpen(false)
+        showToast('Display name updated.', 'success')
+      } else {
+        showToast('Could not update profile name.', 'error')
+      }
+    },
+    [draftName, showToast, updateDisplayName],
+  )
+
+  const handleAfterThemeToggle = useCallback(
+    (nextMode: ThemeMode) => {
+      void updatePreferences({ theme_preference: nextMode })
+    },
+    [updatePreferences],
+  )
+
+  const handleSignOut = useCallback(async () => {
+    await signOut()
+    navigate('/login')
+  }, [navigate, signOut])
+
+  const referenceHz = profile?.reference_pitch_hz ?? 440
   const preciseNeedle = profile?.precise_needle_mode ?? false
   const hapticFeedback = profile?.haptic_feedback ?? true
-  const checkedInToday = profile?.last_streak_date === getLocalTodayIso()
-
-  const nextMilestone = useMemo(
-    () => MILESTONES.find((m) => m > streakCount) ?? 100,
-    [streakCount],
-  )
-  const milestoneProgressPct = Math.min(100, Math.round((streakCount / nextMilestone) * 100))
-
-  const cardMood: StreakStatusMode =
-    streakModalStatus ?? (streakCount >= 2 ? 'HAPPY' : 'NORMAL')
-
-  const handleThemeToggle = () => {
-    const nextTheme = isDark ? 'light' : 'dark'
-    toggleTheme()
-    void updatePreferences({ theme_preference: nextTheme })
-  }
-
-  const handleSaveName = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!nameInput.trim()) return
-    setIsSavingName(true)
-    const ok = await updateDisplayName(nameInput)
-    setIsSavingName(false)
-    if (ok) setIsEditNameOpen(false)
-  }
-
-  const handleCheckIn = async () => {
-    setIsCheckingIn(true)
-    try {
-      await logPracticeCheckIn()
-    } finally {
-      setIsCheckingIn(false)
-    }
-  }
-
-  const handleSignOut = async () => {
-    await signOut()
-    navigate('/login', { replace: true })
-  }
 
   return (
-    <div className="space-y-5">
-      {/* Header + Real-Time Firestore Sync Status */}
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-[28px] font-bold tracking-[-0.8px] text-text-primary">
+    <div className="space-y-3">
+      {/* Compact Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
             Profile
-          </h2>
-          <div className="mt-1 flex items-center gap-2">
-            {isGuest ? (
-              <StudioPill tone="neutral" className="!py-0.5 !px-2.5 !text-[11px]">
-                <CloudOff className="h-3 w-3" />
-                Offline Guest Storage
-              </StudioPill>
-            ) : (
-              <StudioPill tone="live" className="!py-0.5 !px-2.5 !text-[11px]">
-                <Cloud className={`h-3 w-3 ${isProfileSyncing ? 'animate-pulse' : ''}`} />
-                {isProfileSyncing ? 'Syncing Firestore...' : 'Live Cloud Sync • melodysync-d20aa'}
-              </StudioPill>
-            )}
-          </div>
-        </div>
-
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.94 }}
-          transition={MOTION_SPRINGS.bouncyTap}
-          onClick={openStreakModal}
-          className="inline-flex items-center gap-1.5 rounded-full bg-amber-soft border border-amber/35 px-3.5 py-1.5 text-xs font-semibold text-amber cursor-pointer"
-        >
-          <Flame className="h-3.5 w-3.5" />
-          <span>{streakCount} Day Streak</span>
-        </motion.button>
-      </header>
-
-      {/* Main Profile Card */}
-      <StudioCard className="p-6 flex flex-col items-center text-center">
-        <div className="h-20 w-20 rounded-full studio-card-elevated border-2 border-amber/60 flex items-center justify-center">
-          <User className="h-9 w-9 text-amber" />
-        </div>
-
-        <h3 className="mt-3.5 text-xl font-semibold text-text-primary">{musicianName}</h3>
-        <p className="mt-0.5 text-xs font-medium text-text-secondary">
-          {isGuest ? 'Guest Session (Local Only)' : session?.email}
-        </p>
-        <p className="mt-1 text-[11px] font-medium text-text-muted">
-          Guitarist • MelodySync Studio
-        </p>
-
-        <StudioButton
-          className="mt-4"
-          onClick={() => {
-            setNameInput(musicianName)
-            setIsEditNameOpen(true)
-          }}
-        >
-          <Edit3 className="h-3.5 w-3.5" />
-          Edit Profile
-        </StudioButton>
-      </StudioCard>
-
-      {/* Animated Daily Practice Streak Milestone Card */}
-      <StudioCard className="p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <motion.div
-              animate={{
-                y: [-3, 3, -3],
-                rotate: cardMood === 'ANGRY' ? [-6, 6, -6] : [-3, 3, -3],
-              }}
-              transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-              className={`h-14 w-14 rounded-2xl studio-card-elevated border flex items-center justify-center p-1.5 ${
-                cardMood === 'ANGRY'
-                  ? 'border-error/60'
-                  : cardMood === 'HAPPY'
-                    ? 'border-amber/60'
-                    : 'border-rim'
-              }`}
-            >
-              <img src="/tuna_bot.png" alt="Tuna Streak Mood" className="h-full w-full object-contain" />
-            </motion.div>
-
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-text-primary">
-                  Daily Practice Streak
-                </h3>
-                <StudioPill
-                  tone={
-                    cardMood === 'ANGRY'
-                      ? 'error'
-                      : cardMood === 'HAPPY'
-                        ? 'amber'
-                        : 'live'
-                  }
-                  className="!py-0.5 !px-2 !text-[10px]"
-                >
-                  {cardMood}
-                </StudioPill>
-              </div>
-              <p className="text-xs text-text-secondary mt-0.5">
-                {cardMood === 'ANGRY'
-                  ? 'Streak broke! Check in now to retune Tuna.'
-                  : `${streakCount} consecutive ${streakCount === 1 ? 'day' : 'days'} • Next trophy: ${nextMilestone} days`}
-              </p>
-            </div>
-          </div>
-
-          <StudioButton
-            variant={checkedInToday ? 'secondary' : 'amber'}
-            disabled={isCheckingIn}
-            onClick={() => void handleCheckIn()}
-            className="!px-4 !py-2 !text-xs"
-          >
-            {checkedInToday ? (
-              <>
-                <CheckCircle2 className="h-3.5 w-3.5 text-live" />
-                Checked In Today
-              </>
-            ) : (
-              <>
-                <Flame className="h-3.5 w-3.5" />
-                {isCheckingIn ? 'Logging...' : "Log Today's Practice"}
-              </>
-            )}
-          </StudioButton>
-        </div>
-
-        {/* Milestone Progress Bar */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px] text-text-muted">
-            <span className="inline-flex items-center gap-1 font-semibold text-amber">
-              <Trophy className="h-3.5 w-3.5" />
-              {streakCount} / {nextMilestone} Days
-            </span>
-            <span>{milestoneProgressPct}%</span>
-          </div>
-          <div className="h-2.5 w-full rounded-full bg-surface-elevated overflow-hidden border border-rim">
-            <motion.div
-              initial={{ width: 0 }}
-              animate={{ width: `${milestoneProgressPct}%` }}
-              transition={MOTION_SPRINGS.studioCard}
-              className="h-full rounded-full bg-gradient-to-r from-amber to-amber-300"
-            />
-          </div>
-        </div>
-      </StudioCard>
-
-      {/* Vault Shortcut */}
-      <StudioCard className="overflow-hidden">
-        <button
-          type="button"
-          onClick={() => navigate('/vault')}
-          className="w-full flex items-center justify-between px-4 py-3.5 hover:bg-surface-elevated/60 transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="h-9 w-9 rounded-[11px] studio-card-elevated flex items-center justify-center">
-              <FolderKanban className="h-4 w-4 text-text-primary" />
-            </div>
-            <span className="text-sm font-semibold text-text-primary">My Song Ideas Vault</span>
-          </div>
-          <div className="flex items-center gap-2 text-xs font-medium text-text-secondary">
-            <span>Open</span>
-            <ChevronRight className="h-4 w-4 text-text-muted" />
-          </div>
-        </button>
-      </StudioCard>
-
-      {/* Appearance */}
-      <StudioCard className="px-4 py-3.5 flex items-center justify-between">
-        <div className="flex items-center gap-3.5">
-          <div className="h-9 w-9 rounded-[11px] studio-card-elevated flex items-center justify-center">
-            {isDark ? <Moon className="h-4 w-4 text-amber" /> : <Sun className="h-4 w-4 text-amber" />}
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-text-primary">
-              {isDark ? 'Night Mode (Obsidian)' : 'Day Mode (Alabaster)'}
-            </p>
-            <p className="text-xs text-text-secondary">Synced studio appearance</p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleThemeToggle}
-          aria-label="Toggle Night or Day Mode"
-          className={`relative h-8 w-16 rounded-full border p-1 transition-colors cursor-pointer ${
-            isDark
-              ? 'bg-surface-elevated border-white/15'
-              : 'bg-gradient-to-b from-amber-200 to-amber border-amber/50'
-          }`}
-        >
-          <motion.span
-            layout
-            transition={MOTION_SPRINGS.liquidDock}
-            className={`block h-6 w-6 rounded-full bg-white shadow-sm ${
-              isDark ? 'ml-auto' : 'mr-auto'
+          </h1>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+              isGuest
+                ? 'liquid-glass-pill text-amber'
+                : 'bg-emerald-500/12 border border-emerald-500/30 text-emerald-500'
             }`}
-          />
-        </button>
-      </StudioCard>
-
-      {/* Unified A4 Calibration & Tuner Settings */}
-      <StudioCard className="divide-y divide-rim overflow-hidden">
-        <div className="p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold text-text-primary">Concert Pitch Baseline</p>
-            <span className="font-mono text-xs font-bold text-amber">{referencePitchHz} Hz</span>
-          </div>
-          <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-surface-elevated p-1">
-            {PITCH_OPTIONS.map((hz) => {
-              const selected = referencePitchHz === hz
-              return (
-                <button
-                  key={hz}
-                  type="button"
-                  onClick={() => void updatePreferences({ reference_pitch_hz: hz })}
-                  className={`relative rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                    selected ? 'text-cta-text' : 'text-text-secondary hover:text-text-primary'
-                  }`}
-                >
-                  {selected && (
-                    <motion.span
-                      layoutId="pitchBaselinePill"
-                      transition={MOTION_SPRINGS.liquidDock}
-                      className="absolute inset-0 rounded-lg bg-cta-bg"
-                    />
-                  )}
-                  <span className="relative z-10">{hz} Hz</span>
-                </button>
-              )
-            })}
-          </div>
-          <input
-            type="range"
-            min={432}
-            max={444}
-            step={1}
-            value={referencePitchHz}
-            onChange={(e) =>
-              void updatePreferences({ reference_pitch_hz: Number(e.target.value) })
-            }
-            aria-label="Concert pitch Hz slider"
-            className="w-full accent-amber cursor-pointer"
-          />
-        </div>
-
-        <div className="px-4 py-3.5 flex items-center justify-between">
-          <div className="flex items-center gap-3.5">
-            <div className="h-9 w-9 rounded-[11px] studio-card-elevated flex items-center justify-center">
-              <Gauge className="h-4 w-4 text-text-primary" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-text-primary">Precision Needle Mode</p>
-              <p className="text-xs text-text-secondary">Ultra-responsive smoothing</p>
-            </div>
-          </div>
-          <StudioSwitch
-            checked={preciseNeedle}
-            onToggle={(val) => void updatePreferences({ precise_needle_mode: val })}
-          />
-        </div>
-
-        <div className="px-4 py-3.5 flex items-center justify-between">
-          <div className="flex items-center gap-3.5">
-            <div className="h-9 w-9 rounded-[11px] studio-card-elevated flex items-center justify-center">
-              <Vibrate className="h-4 w-4 text-text-primary" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-text-primary">In-Tune Haptics</p>
-              <p className="text-xs text-text-secondary">Tactile tap on pitch match</p>
-            </div>
-          </div>
-          <StudioSwitch
-            checked={hapticFeedback}
-            onToggle={(val) => void updatePreferences({ haptic_feedback: val })}
-          />
-        </div>
-      </StudioCard>
-
-      {/* Sign Out */}
-      <StudioButton
-        variant="danger"
-        onClick={handleSignOut}
-        className="w-full !rounded-[18px] !py-3.5"
-      >
-        <LogOut className="h-4 w-4" />
-        {isGuest ? 'Exit Guest Mode' : 'Sign Out'}
-      </StudioButton>
-
-      <p className="text-center text-[11px] text-text-muted pb-2">
-        MelodySync Studio Web • Synced with Firebase Project melodysync-d20aa
-      </p>
-
-      {/* Edit Display Name Modal */}
-      <AnimatePresence>
-        {isEditNameOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
-            onClick={() => setIsEditNameOpen(false)}
           >
-            <motion.form
-              onSubmit={handleSaveName}
-              initial={{ scale: 0.92, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.94, opacity: 0 }}
-              transition={MOTION_SPRINGS.studioCard}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-[24px] studio-card p-6 space-y-4"
-            >
-              <div className="flex items-center justify-between">
-                <h4 className="text-base font-bold text-text-primary">Edit Profile Name</h4>
-                <button
-                  type="button"
-                  onClick={() => setIsEditNameOpen(false)}
-                  className="text-text-muted hover:text-text-primary cursor-pointer"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <input
-                type="text"
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                placeholder="Your musician name"
-                className="w-full rounded-xl border border-rim bg-surface-elevated px-3.5 py-2.5 text-sm text-text-primary outline-none focus:border-amber"
-                autoFocus
-              />
-              <div className="flex justify-end gap-2">
-                <StudioButton variant="secondary" onClick={() => setIsEditNameOpen(false)}>
-                  Cancel
-                </StudioButton>
-                <StudioButton type="submit" disabled={isSavingName}>
-                  {isSavingName ? 'Saving...' : 'Save'}
-                </StudioButton>
-              </div>
-            </motion.form>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            {isGuest ? (
+              <>
+                <CloudOff className="h-3 w-3" />
+                Offline Guest
+              </>
+            ) : (
+              <>
+                <Cloud className="h-3 w-3" />
+                {isProfileSyncing ? 'Syncing...' : 'Cloud Synced'}
+              </>
+            )}
+          </span>
+        </div>
 
-      {/* Tuna Streak Mascot Modal */}
-      <AnimatePresence>
-        {streakModalStatus && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
-            onClick={dismissStreakModal}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={openStreakModal}
+            className="inline-flex items-center gap-1.5 rounded-full liquid-glass-pill px-3 py-1.5 text-xs font-bold text-amber cursor-pointer"
           >
-            <motion.div
-              initial={{ scale: 0.72, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.84, opacity: 0 }}
-              transition={MOTION_SPRINGS.bouncyTap}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-[28px] studio-card p-7 flex flex-col items-center text-center"
+            <Flame className="h-3.5 w-3.5" />
+            {streakCount} Day Streak
+          </button>
+
+          {isGuest ? (
+            <button
+              type="button"
+              onClick={() => navigate('/login')}
+              className="inline-flex items-center gap-1.5 rounded-full bg-amber px-3.5 py-1.5 text-xs font-bold text-[#09090B] shadow-sm cursor-pointer"
             >
-              <motion.img
-                src="/tuna_bot.png"
-                alt="Tuna Mascot"
-                animate={{
-                  y: [-5, 5, -5],
-                  rotate: streakModalStatus === 'ANGRY' ? [-6, 6, -6] : [-4, 4, -4],
-                }}
-                transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
-                className="h-28 w-28 object-contain"
-              />
-              <h4
-                className={`mt-4 text-xl font-bold ${
-                  streakModalStatus === 'ANGRY' ? 'text-error' : 'text-amber'
+              <LogIn className="h-3.5 w-3.5" />
+              Sign In
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="inline-flex items-center gap-1.5 rounded-full liquid-glass-pill px-3 py-1.5 text-xs font-semibold text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign Out
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Zero-Scroll Two-Column Cockpit */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Left Column: Musician Identity + Appearance & Preferences */}
+        <div className="lg:col-span-6 space-y-3.5">
+          <StudioCard elevated className="p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-amber/15 border border-amber/40 font-display text-xl font-bold text-amber shadow-sm">
+                  {displayName.trim().charAt(0).toUpperCase() || 'M'}
+                </div>
+                <div className="min-w-0">
+                  <h2 className="truncate font-display text-xl font-bold text-text-primary">
+                    {displayName}
+                  </h2>
+                  <p className="truncate text-xs text-text-muted">{emailLabel}</p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleOpenEditName}
+                className="inline-flex items-center gap-1.5 rounded-full liquid-glass-pill px-3.5 py-1.5 text-xs font-semibold text-text-primary hover:bg-surface-hover transition cursor-pointer"
+              >
+                <Edit3 className="h-3.5 w-3.5 text-amber" />
+                Edit Name
+              </button>
+            </div>
+
+            <div className="mt-4 pt-3.5 border-t border-glass-border flex items-center justify-between gap-3">
+              <span className="text-xs font-semibold text-text-secondary">
+                Studio Atmosphere
+              </span>
+              <ScenicThemeToggle onAfterToggle={handleAfterThemeToggle} />
+            </div>
+          </StudioCard>
+
+          <StudioCard className="p-4 space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-text-muted">
+              Audio & Tuner Defaults
+            </h3>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-text-primary">
+                Default A4 Reference
+              </span>
+              <div className="flex gap-1.5">
+                {[432, 440, 444].map((hz) => (
+                  <button
+                    key={hz}
+                    type="button"
+                    onClick={() => void updatePreferences({ reference_pitch_hz: hz })}
+                    className={`rounded-full px-2.5 py-1 font-mono text-xs font-bold transition cursor-pointer ${
+                      referenceHz === hz
+                        ? 'bg-amber text-[#09090B]'
+                        : 'liquid-glass-pill text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    {hz}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-glass-border">
+              <span className="flex items-center gap-2 text-xs font-semibold text-text-primary">
+                <Crosshair className="h-4 w-4 text-amber" />
+                Precision Tuner Needle (±2¢)
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={preciseNeedle}
+                onClick={() =>
+                  void updatePreferences({ precise_needle_mode: !preciseNeedle })
+                }
+                className={`relative h-6 w-11 rounded-full transition-colors cursor-pointer ${
+                  preciseNeedle
+                    ? 'bg-emerald-500'
+                    : 'bg-surface-hover border border-glass-border'
                 }`}
               >
-                {streakModalStatus === 'ANGRY'
-                  ? 'TUNA BOT IS MAD!'
-                  : streakModalStatus === 'HAPPY'
-                    ? 'PRACTICE STREAK!'
-                    : 'TUNA BOT SAYS HI!'}
-              </h4>
-              <p className="mt-2.5 text-sm text-text-secondary leading-relaxed">
-                {streakModalStatus === 'ANGRY'
-                  ? 'You broke your rhythm! My digital strings are untuned. Grab your instrument and practice right now!'
-                  : streakModalStatus === 'HAPPY'
-                    ? `You reached a ${streakCount}-day streak! Keep strumming and keep Tuna smiling!`
-                    : `Current streak: ${streakCount} days. Consistent practice builds mastery!`}
-              </p>
-              <StudioButton
-                variant={streakModalStatus === 'ANGRY' ? 'danger' : 'primary'}
-                onClick={dismissStreakModal}
-                className="mt-6 w-full !rounded-[14px] !py-3"
-              >
-                {streakModalStatus === 'ANGRY' ? 'I Will Practice Now!' : "Let's Keep Strumming!"}
-              </StudioButton>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  )
-}
+                <span
+                  className={`block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                    preciseNeedle ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
 
-function StudioSwitch({
-  checked,
-  onToggle,
-}: {
-  checked: boolean
-  onToggle: (next: boolean) => void
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onToggle(!checked)}
-      className={`relative h-8 w-14 rounded-full border p-1 transition-colors cursor-pointer ${
-        checked ? 'bg-live border-live/60' : 'bg-surface-elevated border-rim'
-      }`}
-    >
-      <motion.span
-        layout
-        transition={MOTION_SPRINGS.liquidDock}
-        className={`block h-6 w-6 rounded-full bg-white shadow-sm ${
-          checked ? 'ml-auto' : 'mr-auto'
-        }`}
-      />
-    </button>
+            <div className="flex items-center justify-between pt-2 border-t border-glass-border">
+              <span className="flex items-center gap-2 text-xs font-semibold text-text-primary">
+                <Vibrate className="h-4 w-4 text-amber" />
+                Haptic & Tone Feedback
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hapticFeedback}
+                onClick={() =>
+                  void updatePreferences({ haptic_feedback: !hapticFeedback })
+                }
+                className={`relative h-6 w-11 rounded-full transition-colors cursor-pointer ${
+                  hapticFeedback
+                    ? 'bg-amber'
+                    : 'bg-surface-hover border border-glass-border'
+                }`}
+              >
+                <span
+                  className={`block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                    hapticFeedback ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+          </StudioCard>
+        </div>
+
+        {/* Right Column: Practice Streak & Riff Vault Shortcut */}
+        <div className="lg:col-span-6 space-y-3.5">
+          <StudioCard className="p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <TunaBotBadge mood="HAPPY" sizeClass="h-12 w-12" />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-display text-base font-bold text-text-primary">
+                      Daily Practice Streak
+                    </h3>
+                    <span className="rounded-full bg-amber/15 border border-amber/30 px-2 py-0.5 text-[10px] font-bold text-amber">
+                      {streakCount} DAYS
+                    </span>
+                  </div>
+                  <p className="text-xs text-text-muted">
+                    Next trophy milestone: {nextMilestone} days
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void logPracticeCheckIn()}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                  checkedInToday
+                    ? 'bg-emerald-500/15 border border-emerald-500/35 text-emerald-500'
+                    : 'bg-amber text-[#09090B] shadow-sm hover:brightness-105'
+                }`}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {checkedInToday ? 'Checked In' : 'Check In'}
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-semibold">
+                <span className="flex items-center gap-1.5 text-text-secondary">
+                  <Trophy className="h-3.5 w-3.5 text-amber" />
+                  {streakCount} / {nextMilestone} Days
+                </span>
+                <span className="font-mono text-amber">{milestonePct}%</span>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-hover border border-glass-border">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${milestonePct}%` }}
+                  transition={{ duration: 0.7, ease: 'easeOut' }}
+                  className="h-full rounded-full bg-gradient-to-r from-amber-500 to-amber-300"
+                />
+              </div>
+            </div>
+          </StudioCard>
+
+          <StudioCard className="p-4 sm:p-5 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber/15 border border-amber/30 text-amber">
+                <FolderHeart className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="font-display text-base font-bold text-text-primary">
+                  Riff Ideas Vault
+                </h3>
+                <p className="text-xs text-text-muted">
+                  {riffCount} {riffCount === 1 ? 'saved riff' : 'saved riffs'} synced
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => navigate('/vault')}
+              className="rounded-full bg-text-primary px-4 py-2 text-xs font-bold text-canvas hover:brightness-110 transition cursor-pointer"
+            >
+              Open Vault
+            </button>
+          </StudioCard>
+        </div>
+      </div>
+
+      {/* Portal Modal: Edit Display Name */}
+      <StudioModal
+        isOpen={editModalOpen}
+        onClose={() => setEditModalOpen(false)}
+        maxWidthClass="max-w-sm"
+      >
+        <form onSubmit={(e) => void handleSaveName(e)} className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-lg font-bold text-text-primary">
+              Edit Display Name
+            </h2>
+            <button
+              type="button"
+              onClick={() => setEditModalOpen(false)}
+              className="rounded-full p-1.5 liquid-glass-pill text-text-muted hover:text-text-primary cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <input
+            type="text"
+            value={draftName}
+            onChange={(e) => setDraftName(e.target.value)}
+            maxLength={40}
+            autoFocus
+            placeholder="Your stage or studio name"
+            className="w-full rounded-2xl border border-glass-border bg-surface px-4 py-2.5 text-sm text-text-primary outline-none focus:border-amber"
+          />
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditModalOpen(false)}
+              className="rounded-full px-4 py-2 text-xs font-semibold liquid-glass-pill text-text-secondary cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingName}
+              className="rounded-full bg-amber px-4 py-2 text-xs font-bold text-[#09090B] shadow-sm hover:brightness-105 cursor-pointer disabled:opacity-60"
+            >
+              {savingName ? 'Saving...' : 'Save Name'}
+            </button>
+          </div>
+        </form>
+      </StudioModal>
+
+      {/* Portal Modal: Tuna Streak Summary (Never clips viewport!) */}
+      <StudioModal
+        isOpen={streakModalStatus !== null}
+        onClose={dismissStreakModal}
+        maxWidthClass="max-w-sm"
+      >
+        <div className="text-center space-y-4">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={dismissStreakModal}
+              aria-label="Close streak modal"
+              className="rounded-full p-1.5 liquid-glass-pill text-text-muted hover:text-text-primary cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-amber/15 border border-amber/35 shadow-[0_0_32px_rgba(245,158,11,0.25)]">
+            <img
+              src="/tuna_bot.png"
+              alt="Tuna Bot Streak"
+              className="h-14 w-14 object-contain"
+            />
+          </div>
+
+          <div>
+            <p className="font-mono text-xs font-bold uppercase tracking-widest text-amber flex items-center justify-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5" />
+              {streakModalStatus === 'ANGRY'
+                ? 'Tuna Missed You!'
+                : streakModalStatus === 'HAPPY'
+                  ? 'Streak Powered Up!'
+                  : 'Tuna Bot Says Hi!'}
+            </p>
+            <h2 className="mt-1 font-display text-2xl font-bold text-text-primary">
+              {streakCount}-Day Practice Streak
+            </h2>
+            <p className="mt-1.5 text-xs text-text-secondary leading-relaxed">
+              Every riff, chord progression, or tuned session keeps your acoustic rhythm sharp.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={dismissStreakModal}
+            className="w-full rounded-full bg-amber py-2.5 text-sm font-bold text-[#09090B] shadow-md hover:brightness-105 transition cursor-pointer"
+          >
+            Keep Playing
+          </button>
+        </div>
+      </StudioModal>
+    </div>
   )
 }

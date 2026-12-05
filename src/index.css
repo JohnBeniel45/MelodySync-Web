@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 /* ============================================================================
-   MelodySync Studio — "Obsidian & Analog Amber" Design System
-   Ported directly from StudioDesignSystem.kt + MainActivity.kt
+   MelodySync Studio — Next-Gen "Obsidian & Analog Amber" + Liquid Glass System
    ============================================================================ */
 
 :root,
 [data-theme="light"] {
   --ms-canvas: #f8f9fa;
-  --ms-surface: #ffffff;
-  --ms-surface-elevated: #f1f3f5;
+  --ms-surface: rgba(255, 255, 255, 0.72);
+  --ms-surface-solid: #ffffff;
+  --ms-surface-elevated: rgba(241, 243, 245, 0.68);
   --ms-surface-pressed: #e4e4e7;
   --ms-text-primary: #111113;
   --ms-text-secondary: #52525b;
@@ -23,23 +23,25 @@
   --ms-cta-bg: #111113;
   --ms-cta-text: #ffffff;
 
-  --ms-rim: rgba(0, 0, 0, 0.08);
-  --ms-specular-top: rgba(0, 0, 0, 0.08);
-  --ms-specular-bottom: rgba(0, 0, 0, 0.03);
+  --ms-rim: rgba(17, 17, 19, 0.10);
+  --ms-specular-top: rgba(255, 255, 255, 0.94);
+  --ms-specular-bottom: rgba(17, 17, 19, 0.05);
+  --ms-chromatic-edge: rgba(56, 189, 248, 0.16);
   --ms-spotlight: rgba(255, 244, 214, 0.65);
 
-  --ms-dock-top: rgba(255, 255, 255, 0.96);
-  --ms-dock-bottom: rgba(244, 244, 245, 0.96);
-  --ms-dock-capsule-top: #ffffff;
-  --ms-dock-capsule-bottom: #efeff2;
-  --ms-dock-shadow: 0 8px 24px rgba(0, 0, 0, 0.10);
+  --ms-dock-top: rgba(255, 255, 255, 0.78);
+  --ms-dock-bottom: rgba(244, 244, 245, 0.72);
+  --ms-dock-capsule-top: rgba(255, 255, 255, 0.96);
+  --ms-dock-capsule-bottom: rgba(239, 239, 242, 0.88);
+  --ms-dock-shadow: 0 14px 36px rgba(15, 23, 42, 0.12);
 }
 
 [data-theme="dark"],
 .dark {
   --ms-canvas: #09090b;
-  --ms-surface: #121215;
-  --ms-surface-elevated: #1a1a1f;
+  --ms-surface: rgba(18, 18, 22, 0.72);
+  --ms-surface-solid: #121215;
+  --ms-surface-elevated: rgba(26, 26, 32, 0.68);
   --ms-surface-pressed: #23232a;
   --ms-text-primary: #fafafa;
   --ms-text-secondary: #a1a1aa;
@@ -53,16 +55,17 @@
   --ms-cta-bg: #f4f4f5;
   --ms-cta-text: #09090b;
 
-  --ms-rim: rgba(255, 255, 255, 0.09);
-  --ms-specular-top: rgba(255, 255, 255, 0.14);
-  --ms-specular-bottom: rgba(255, 255, 255, 0.02);
+  --ms-rim: rgba(255, 255, 255, 0.13);
+  --ms-specular-top: rgba(255, 255, 255, 0.24);
+  --ms-specular-bottom: rgba(255, 255, 255, 0.04);
+  --ms-chromatic-edge: rgba(245, 158, 11, 0.14);
   --ms-spotlight: rgba(41, 29, 10, 0.50);
 
-  --ms-dock-top: rgba(21, 21, 25, 0.95);
-  --ms-dock-bottom: rgba(12, 12, 15, 0.97);
-  --ms-dock-capsule-top: #24242a;
-  --ms-dock-capsule-bottom: #1a1a1f;
-  --ms-dock-shadow: 0 18px 42px rgba(0, 0, 0, 0.60);
+  --ms-dock-top: rgba(22, 22, 28, 0.74);
+  --ms-dock-bottom: rgba(12, 12, 16, 0.78);
+  --ms-dock-capsule-top: rgba(42, 42, 50, 0.88);
+  --ms-dock-capsule-bottom: rgba(26, 26, 32, 0.84);
+  --ms-dock-shadow: 0 20px 44px rgba(0, 0, 0, 0.65);
 }
 
 @theme {
@@ -103,21 +106,60 @@
   }
 }
 
-/* Studio Specular Hairline Card Surfaces */
+/* ============================================================================
+   iOS 27 Liquid Glass Surfaces — Deep Frosted Translucency & Optical Refraction
+   ============================================================================ */
+
 .studio-card {
   position: relative;
   background-color: var(--ms-surface);
   border: 1px solid var(--ms-rim);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
   box-shadow:
     inset 0 1px 0 0 var(--ms-specular-top),
-    0 12px 32px -12px rgba(0, 0, 0, 0.35);
+    inset 0 -1px 0 0 var(--ms-specular-bottom),
+    inset 1px 0 0 0 var(--ms-chromatic-edge),
+    0 16px 38px -14px rgba(0, 0, 0, 0.32);
 }
 
 .studio-card-elevated {
   position: relative;
   background-color: var(--ms-surface-elevated);
   border: 1px solid var(--ms-rim);
-  box-shadow: inset 0 1px 0 0 var(--ms-specular-top);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 0 var(--ms-specular-top),
+    inset 0 -1px 0 0 var(--ms-specular-bottom),
+    0 8px 20px -10px rgba(0, 0, 0, 0.24);
+}
+
+.liquid-glass-pill {
+  position: relative;
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border: 1px solid var(--ms-rim);
+  box-shadow:
+    inset 0 1px 0.5px 0 var(--ms-specular-top),
+    inset 0 -1px 0 0 var(--ms-specular-bottom),
+    0 10px 26px -10px rgba(0, 0, 0, 0.25);
+}
+
+.liquid-lens {
+  background: radial-gradient(
+    130% 130% at 30% 25%,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.78) 52%,
+    rgba(255, 255, 255, 0.62) 100%
+  );
+  backdrop-filter: blur(8px) saturate(210%) brightness(1.08);
+  -webkit-backdrop-filter: blur(8px) saturate(210%) brightness(1.08);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.95),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.12),
+    0 6px 18px rgba(0, 0, 0, 0.28);
 }
 
 .studio-spotlight {
@@ -133,15 +175,21 @@
   border: 1px solid var(--ms-rim);
   box-shadow:
     inset 0 1px 0 0 var(--ms-specular-top),
+    inset 0 -1px 0 0 var(--ms-specular-bottom),
     var(--ms-dock-shadow);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
 }
 
 .studio-dock-capsule {
   background: linear-gradient(180deg, var(--ms-dock-capsule-top) 0%, var(--ms-dock-capsule-bottom) 100%);
   border: 1px solid var(--ms-rim);
-  box-shadow: inset 0 1px 0 0 var(--ms-specular-top);
+  backdrop-filter: blur(16px) saturate(185%);
+  -webkit-backdrop-filter: blur(16px) saturate(185%);
+  box-shadow:
+    inset 0 1px 0 0 var(--ms-specular-top),
+    inset 0 -1px 0 0 var(--ms-specular-bottom),
+    0 6px 16px -6px rgba(0, 0, 0, 0.22);
 }
 
 /* 60fps Hardware-Accelerated Motion Utilities */

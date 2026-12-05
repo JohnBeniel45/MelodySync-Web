@@ -1,705 +1,547 @@
-import { AnimatePresence, motion } from 'framer-motion'
+import { motion } from 'framer-motion'
 import {
   ArrowDown,
   ArrowUp,
-  BookmarkPlus,
-  Eraser,
   FolderPlus,
-  ListMusic,
   Play,
   Plus,
   Search,
   Sparkles,
   Square,
+  Trash2,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import {
-  computeChordFrequencies,
-  playSteelAcousticString,
-  strumChord,
-} from '../audio/chordSynth'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { playSteelAcousticString, strumChord } from '../audio/chordSynth'
 import { AnimatedFretboard } from '../components/chords/AnimatedFretboard'
-import { StudioButton, StudioCard, StudioPill } from '../components/ui/StudioPrimitives'
+import { StudioCard, StudioModal } from '../components/ui/StudioPrimitives'
 import { CHORD_CATEGORIES, GUITAR_CHORDS } from '../data/chords'
 import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../hooks/useToast'
 import { useTunaBuddy } from '../hooks/useTunaBuddy'
-import { TUNING_PRESETS, vaultService } from '../services/vaultService'
-import type { ChordCategory, ChordDiagramData } from '../types/melodysync'
+import { vaultService } from '../services/vaultService'
+import type { ChordCategory } from '../types/melodysync'
+import { playChordProgression } from '../utils/chordParser'
 import { MOTION_SPRINGS } from '../utils/designTokens'
 
-const CLASSIC_PROGRESSION_SHORTNAMES = ['C', 'G', 'Am', 'F'] as const
-
 export function ChordsPage() {
-  const { session, profile, isGuest } = useAuth()
+  const { profile, session, isGuest } = useAuth()
   const { showToast } = useToast()
   const { react } = useTunaBuddy()
 
   const referencePitchHz = profile?.reference_pitch_hz ?? 440
 
+  const [category, setCategory] = useState<ChordCategory>('all')
   const [searchQuery, setSearchQuery] = useState('')
-  const [selectedCategory, setSelectedCategory] = useState<ChordCategory>('all')
-  const [selectedChord, setSelectedChord] = useState<ChordDiagramData>(GUITAR_CHORDS[0])
-  const [activeStrumString, setActiveStrumString] = useState<number>(-1)
+  const [selectedName, setSelectedName] = useState(GUITAR_CHORDS[0].name)
+  const [vibratingStrings, setVibratingStrings] = useState<number[]>([])
 
-  // Progression Builder State
-  const [progression, setProgression] = useState<ChordDiagramData[]>([
-    GUITAR_CHORDS[0], // C
-    GUITAR_CHORDS[2], // G
-    GUITAR_CHORDS[1], // Am
-    GUITAR_CHORDS[6], // F
+  const [progressionChain, setProgressionChain] = useState<string[]>([
+    'G',
+    'D',
+    'Em',
+    'C',
   ])
-  const [playingProgIndex, setPlayingProgIndex] = useState<number>(-1)
-  const [isSaveModalOpen, setIsSaveModalOpen] = useState(false)
+  const [playingStepIdx, setPlayingStepIdx] = useState<number | null>(null)
+  const [saveModalOpen, setSaveModalOpen] = useState(false)
+  const [riffTitle, setRiffTitle] = useState('')
+  const [savingRiff, setSavingRiff] = useState(false)
 
   const cancelStrumRef = useRef<(() => void) | null>(null)
-  const progTimersRef = useRef<number[]>([])
-
-  const stopAllPlayback = useCallback(() => {
-    cancelStrumRef.current?.()
-    cancelStrumRef.current = null
-    progTimersRef.current.forEach((id) => window.clearTimeout(id))
-    progTimersRef.current = []
-    setActiveStrumString(-1)
-    setPlayingProgIndex(-1)
-  }, [])
-
-  useEffect(() => {
-    return () => {
-      stopAllPlayback()
-    }
-  }, [stopAllPlayback])
+  const cancelProgressionRef = useRef<(() => void) | null>(null)
 
   const filteredChords = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    return GUITAR_CHORDS.filter((chord) => {
-      const matchesCat =
-        selectedCategory === 'all'
-          ? true
-          : selectedCategory === 'barre'
-            ? Boolean(chord.isBarre)
-            : chord.category === selectedCategory
-
-      const matchesSearch =
-        !q ||
-        chord.name.toLowerCase().includes(q) ||
-        chord.shortName.toLowerCase().includes(q) ||
-        chord.notes.toLowerCase().includes(q) ||
-        chord.intervals.toLowerCase().includes(q) ||
-        chord.difficulty.toLowerCase().includes(q)
-
-      return matchesCat && matchesSearch
+    const query = searchQuery.trim().toLowerCase()
+    return GUITAR_CHORDS.filter((item) => {
+      const catMatch = category === 'all' || item.category === category
+      const queryMatch =
+        !query ||
+        item.name.toLowerCase().includes(query) ||
+        item.shortName.toLowerCase().includes(query) ||
+        item.notes.toLowerCase().includes(query)
+      return catMatch && queryMatch
     })
-  }, [searchQuery, selectedCategory])
+  }, [category, searchQuery])
 
-  const handlePlayMode = async (
-    chord: ChordDiagramData,
-    mode: 'down' | 'up' | 'arpeggio',
-  ) => {
-    stopAllPlayback()
-    const direction = mode === 'up' ? 'up' : 'down'
-    const strumDelayMs = mode === 'arpeggio' ? 145 : mode === 'up' ? 38 : 42
-
-    react(
-      'EXCITED',
-      `${mode === 'arpeggio' ? 'Arpeggiating' : mode === 'up' ? 'Up-strumming' : 'Strumming'} ${chord.name} (${chord.notes})!`,
+  const selectedChord = useMemo(() => {
+    return (
+      GUITAR_CHORDS.find((c) => c.name === selectedName) ??
+      filteredChords[0] ??
+      GUITAR_CHORDS[0]
     )
+  }, [filteredChords, selectedName])
 
-    cancelStrumRef.current = await strumChord(chord.frets, chord.baseFret, {
-      direction,
-      strumDelayMs,
-      durationSec: mode === 'arpeggio' ? 1.85 : 1.55,
-      referencePitchHz,
-      onStringActive: (idx) => setActiveStrumString(idx),
-    })
-  }
-
-  const handlePluckString = (stringIndex: number) => {
-    const freqs = computeChordFrequencies(
-      selectedChord.frets,
-      selectedChord.baseFret,
-      referencePitchHz,
-    )
-    const match = freqs.find((item) => item.stringIndex === stringIndex)
-    if (!match) return
-    setActiveStrumString(stringIndex)
-    void playSteelAcousticString(match.frequencyHz, { durationSec: 1.5, gain: 0.4 })
-    const timerId = window.setTimeout(() => {
-      setActiveStrumString((cur) => (cur === stringIndex ? -1 : cur))
-    }, 320)
-    progTimersRef.current.push(timerId)
-  }
-
-  const handleAddToProgression = (chord: ChordDiagramData) => {
-    if (progression.length >= 12) {
-      showToast('Progression builder holds up to 12 chords.', 'info')
-      return
+  // Clean unmount teardown of scheduled strums & chord progressions
+  useEffect(() => {
+    return () => {
+      cancelStrumRef.current?.()
+      cancelProgressionRef.current?.()
     }
-    setProgression((prev) => [...prev, chord])
-    react('HAPPY', `Added ${chord.shortName} to your progression chain!`)
-  }
+  }, [])
 
-  const handlePlayProgression = () => {
-    if (progression.length === 0) return
-    if (playingProgIndex >= 0) {
-      stopAllPlayback()
-      return
-    }
+  const triggerStrum = useCallback(
+    async (mode: 'down' | 'up' | 'arpeggio') => {
+      cancelStrumRef.current?.()
+      setVibratingStrings([])
 
-    stopAllPlayback()
-    const stepMs = 1150
-
-    progression.forEach((chord, idx) => {
-      const id = window.setTimeout(() => {
-        setPlayingProgIndex(idx)
-        setSelectedChord(chord)
-        void strumChord(chord.frets, chord.baseFret, {
-          direction: 'down',
-          strumDelayMs: 42,
-          durationSec: 1.45,
+      const cancelFn = await strumChord(
+        selectedChord.frets,
+        selectedChord.baseFret,
+        {
+          direction: mode === 'up' ? 'up' : 'down',
+          strumDelayMs: mode === 'arpeggio' ? 145 : 38,
+          durationSec: mode === 'arpeggio' ? 1.85 : 1.75,
           referencePitchHz,
-          onStringActive: (sIdx) => setActiveStrumString(sIdx),
-        }).then((cancelFn) => {
-          cancelStrumRef.current = cancelFn
-        })
-      }, idx * stepMs)
-      progTimersRef.current.push(id)
+          onStringActive: (idx) => {
+            if (idx < 0) {
+              setVibratingStrings([])
+              return
+            }
+            setVibratingStrings((prev) =>
+              prev.includes(idx) ? prev : [...prev, idx],
+            )
+          },
+          onComplete: () => {
+            setVibratingStrings([])
+          },
+        },
+      )
+      cancelStrumRef.current = cancelFn
+    },
+    [referencePitchHz, selectedChord.baseFret, selectedChord.frets],
+  )
+
+  const handlePluckString = useCallback(
+    (_stringIdx: number, frequencyHz: number) => {
+      void playSteelAcousticString(frequencyHz, {
+        durationSec: 1.8,
+        gain: 0.58,
+      })
+    },
+    [],
+  )
+
+  const handleSelectChord = useCallback(
+    (name: string) => {
+      setSelectedName(name)
+      const found = GUITAR_CHORDS.find((c) => c.name === name)
+      if (!found) return
+      cancelStrumRef.current?.()
+      void strumChord(found.frets, found.baseFret, {
+        direction: 'down',
+        strumDelayMs: 36,
+        durationSec: 1.55,
+        referencePitchHz,
+        onStringActive: (idx) => {
+          if (idx < 0) setVibratingStrings([])
+          else setVibratingStrings((p) => (p.includes(idx) ? p : [...p, idx]))
+        },
+        onComplete: () => setVibratingStrings([]),
+      }).then((fn) => {
+        cancelStrumRef.current = fn
+      })
+    },
+    [referencePitchHz],
+  )
+
+  const handleTogglePlayProgression = useCallback(() => {
+    if (playingStepIdx !== null) {
+      cancelProgressionRef.current?.()
+      cancelProgressionRef.current = null
+      setPlayingStepIdx(null)
+      return
+    }
+
+    if (progressionChain.length === 0) {
+      showToast('Add at least one chord to the progression chain.', 'info')
+      return
+    }
+
+    const joined = progressionChain.join(' - ')
+    const stopFn = playChordProgression(joined, {
+      bpm: 96,
+      referencePitchHz,
+      onChordStep: (idx, label) => {
+        setPlayingStepIdx(idx)
+        const matched = GUITAR_CHORDS.find(
+          (c) => c.shortName.toLowerCase() === label.toLowerCase(),
+        )
+        if (matched) {
+          setSelectedName(matched.name)
+        }
+      },
+      onComplete: () => {
+        setPlayingStepIdx(null)
+        cancelProgressionRef.current = null
+      },
     })
+    cancelProgressionRef.current = stopFn
+  }, [playingStepIdx, progressionChain, referencePitchHz, showToast])
 
-    const endId = window.setTimeout(() => {
-      setPlayingProgIndex(-1)
-      setActiveStrumString(-1)
-    }, progression.length * stepMs + 300)
-    progTimersRef.current.push(endId)
-  }
+  const ownerEmail =
+    isGuest || !session?.email ? 'guest' : session.email.trim().toLowerCase()
 
-  const progressionString = useMemo(
-    () => progression.map((c) => c.shortName).join(' - '),
-    [progression],
+  const handleOpenSaveModal = useCallback(() => {
+    if (progressionChain.length === 0) {
+      showToast('Add chords to save a progression.', 'info')
+      return
+    }
+    setRiffTitle(`${progressionChain[0]} Acoustic Groove`)
+    setSaveModalOpen(true)
+  }, [progressionChain, showToast])
+
+  const handleSaveProgression = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault()
+      const cleanTitle = riffTitle.trim()
+      if (!cleanTitle) {
+        showToast('Enter a title for this progression.', 'error')
+        return
+      }
+      setSavingRiff(true)
+      try {
+        await vaultService.createRiff(
+          {
+            title: cleanTitle,
+            tuning: 'Standard E (E-A-D-G-B-E)',
+            progression: progressionChain.join(' - '),
+            tempoBpm: 96,
+            keySignature: `${progressionChain[0] ?? 'C'} Major`,
+            notes: 'Created in MelodySync Chord Library',
+          },
+          ownerEmail,
+          isGuest,
+        )
+        setSaveModalOpen(false)
+        showToast('Progression saved to Riff Vault!', 'success')
+        react('CHEER', `Saved "${cleanTitle}" to your Riff Vault!`)
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : 'Failed to save progression.',
+          'error',
+        )
+      } finally {
+        setSavingRiff(false)
+      }
+    },
+    [isGuest, ownerEmail, progressionChain, react, riffTitle, showToast],
   )
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-[26px] font-bold tracking-[-0.5px] text-text-primary">
-            Guitar Chord Library
-          </h2>
-          <p className="text-xs text-text-secondary">
-            Interactive Fretboard, Physics Strings &amp; Progression Builder
-          </p>
+    <div className="space-y-3">
+      {/* Compact Header & Category Filter Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-3">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
+            Chord Library
+          </h1>
+          <span className="rounded-full liquid-glass-pill px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber">
+            {filteredChords.length} Voicings
+          </span>
         </div>
 
-        <StudioPill tone="amber">{GUITAR_CHORDS.length} Studio Voicings</StudioPill>
-      </header>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-text-muted" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search C, Em, 7th..."
+              aria-label="Search guitar chords"
+              className="w-40 sm:w-48 rounded-full liquid-glass-pill pl-8 pr-3 py-1.5 text-xs text-text-primary placeholder:text-text-muted outline-none focus:border-amber"
+            />
+          </div>
 
-      {/* Search + Category Filter Pills */}
-      <div className="space-y-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-text-secondary" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value)
-              if (e.target.value.trim()) {
-                react('FOCUSED', `Searching chords for "${e.target.value.trim()}"...`)
-              }
-            }}
-            placeholder="Search chords, notes, or intervals (e.g. C, Em, 7th, Barre)..."
-            className="w-full rounded-[14px] border border-rim bg-surface pl-10 pr-10 py-2.5 text-sm text-text-primary placeholder:text-text-muted outline-none focus:border-amber transition-colors"
-          />
-          {searchQuery && (
+          <div className="flex flex-wrap gap-1 rounded-full liquid-glass-pill p-1">
+            {CHORD_CATEGORIES.map((cat) => {
+              const active = category === cat.id
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setCategory(cat.id)}
+                  className={`relative rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    active ? 'text-[#09090B]' : 'text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="chord-category-pill"
+                      transition={MOTION_SPRINGS.liquidDock}
+                      className="absolute inset-0 rounded-full bg-amber shadow-sm"
+                    />
+                  )}
+                  <span className="relative z-10">{cat.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Zero-Scroll Two-Column Studio Cockpit */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        {/* Left: Voicing Picker + Progression Chain Builder */}
+        <div className="lg:col-span-5 flex flex-col gap-3.5">
+          <StudioCard className="p-4 space-y-2.5">
+            <span className="block text-xs font-bold uppercase tracking-wider text-text-muted">
+              Select Voicing
+            </span>
+            {filteredChords.length === 0 ? (
+              <p className="py-6 text-center text-xs text-text-muted">
+                No matching chord voicings.
+              </p>
+            ) : (
+              <div className="grid grid-cols-4 gap-2 max-h-52 overflow-y-auto pr-1">
+                {filteredChords.map((item) => {
+                  const active = item.name === selectedChord.name
+                  return (
+                    <button
+                      key={item.name}
+                      type="button"
+                      onClick={() => handleSelectChord(item.name)}
+                      className={`rounded-2xl px-2 py-2 text-center border transition cursor-pointer ${
+                        active
+                          ? 'bg-amber/18 border-amber text-text-primary shadow-sm'
+                          : 'liquid-glass-pill text-text-secondary hover:text-text-primary'
+                      }`}
+                    >
+                      <span className="block font-display text-sm font-bold text-text-primary">
+                        {item.shortName}
+                      </span>
+                      <span className="block truncate text-[9.5px] text-text-muted">
+                        {item.difficulty}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </StudioCard>
+
+          {/* Progression Chain Builder */}
+          <StudioCard className="p-4 space-y-3 flex-1 flex flex-col justify-between">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-text-muted">
+                  Progression Chain
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setProgressionChain([])}
+                  disabled={progressionChain.length === 0}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted hover:text-rose-500 disabled:opacity-40 cursor-pointer"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Clear
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 min-h-[42px] items-center rounded-2xl bg-surface/60 border border-glass-border p-2">
+                {progressionChain.length === 0 ? (
+                  <span className="text-xs text-text-muted px-1">
+                    Click &quot;Add to Chain&quot; to build a progression
+                  </span>
+                ) : (
+                  progressionChain.map((sym, idx) => {
+                    const isPlayingHere = playingStepIdx === idx
+                    return (
+                      <button
+                        key={`${sym}-${idx}`}
+                        type="button"
+                        onClick={() =>
+                          setProgressionChain((prev) =>
+                            prev.filter((_, i) => i !== idx),
+                          )
+                        }
+                        title="Click to remove"
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-display text-xs font-bold border transition cursor-pointer ${
+                          isPlayingHere
+                            ? 'bg-amber text-[#09090B] border-amber shadow-md scale-105'
+                            : 'liquid-glass-pill text-text-primary hover:border-rose-400/50'
+                        }`}
+                      >
+                        {sym}
+                        <X className="h-3 w-3 opacity-65" />
+                      </button>
+                    )
+                  })
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleTogglePlayProgression}
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition shadow-sm cursor-pointer ${
+                  playingStepIdx !== null
+                    ? 'bg-rose-500 text-white'
+                    : 'bg-text-primary text-canvas hover:brightness-110'
+                }`}
+              >
+                {playingStepIdx !== null ? (
+                  <>
+                    <Square className="h-3.5 w-3.5" />
+                    Stop Chain
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5" />
+                    Play Chain
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenSaveModal}
+                className="inline-flex items-center justify-center gap-1.5 rounded-full bg-amber px-4 py-2 text-xs font-bold text-[#09090B] shadow-sm hover:brightness-105 transition cursor-pointer"
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+                Save Vault
+              </button>
+            </div>
+          </StudioCard>
+        </div>
+
+        {/* Right: Featured Interactive Fretboard Stage */}
+        <StudioCard
+          elevated
+          className="lg:col-span-7 p-4 sm:p-5 flex flex-col justify-between"
+        >
+          {/* Voicing Info Header */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-glass-border">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-amber/15 border border-amber/35 font-display text-lg font-bold text-amber">
+                {selectedChord.shortName}
+              </span>
+              <div>
+                <h2 className="font-display text-lg font-bold text-text-primary leading-tight">
+                  {selectedChord.name}
+                </h2>
+                <p className="font-mono text-[11px] text-text-secondary">
+                  Notes: <strong className="text-text-primary">{selectedChord.notes}</strong> •{' '}
+                  Intervals: <span className="text-amber">{selectedChord.intervals}</span>
+                </p>
+              </div>
+            </div>
+
+            <span className="rounded-full bg-emerald-500/12 border border-emerald-500/30 px-2.5 py-1 text-[11px] font-bold text-emerald-500">
+              {selectedChord.difficulty}
+            </span>
+          </div>
+
+          {/* Center Fretboard with Tap & Rake Plucking */}
+          <div className="my-2 flex justify-center">
+            <AnimatedFretboard
+              chord={selectedChord}
+              vibratingStrings={vibratingStrings}
+              referencePitchHz={referencePitchHz}
+              onPluckString={handlePluckString}
+              compact
+            />
+          </div>
+
+          {/* Playback & Chain Action Controls */}
+          <div className="pt-2 border-t border-glass-border flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Clear search"
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary cursor-pointer"
+              onClick={() => void triggerStrum('down')}
+              className="inline-flex items-center gap-1.5 rounded-full bg-text-primary px-4 py-2 text-xs font-bold text-canvas shadow-sm hover:brightness-110 active:scale-95 transition cursor-pointer"
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+              Down Strum
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void triggerStrum('up')}
+              className="inline-flex items-center gap-1.5 rounded-full liquid-glass-pill px-4 py-2 text-xs font-bold text-text-primary hover:bg-surface-hover active:scale-95 transition cursor-pointer"
+            >
+              <ArrowUp className="h-3.5 w-3.5 text-amber" />
+              Up Strum
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void triggerStrum('arpeggio')}
+              className="inline-flex items-center gap-1.5 rounded-full liquid-glass-pill px-4 py-2 text-xs font-bold text-text-primary hover:bg-surface-hover active:scale-95 transition cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
+              Arpeggio
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setProgressionChain((prev) => [
+                  ...prev.slice(0, 11),
+                  selectedChord.shortName,
+                ])
+              }
+              className="inline-flex items-center gap-1.5 rounded-full bg-amber px-4 py-2 text-xs font-bold text-[#09090B] shadow-sm hover:brightness-105 active:scale-95 transition cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add to Chain
+            </button>
+          </div>
+        </StudioCard>
+      </div>
+
+      {/* Save Progression Portal Modal */}
+      <StudioModal
+        isOpen={saveModalOpen}
+        onClose={() => setSaveModalOpen(false)}
+        maxWidthClass="max-w-sm"
+      >
+        <form onSubmit={(e) => void handleSaveProgression(e)} className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-lg font-bold text-text-primary">
+              Save Progression to Vault
+            </h2>
+            <button
+              type="button"
+              onClick={() => setSaveModalOpen(false)}
+              className="rounded-full p-1.5 liquid-glass-pill text-text-muted hover:text-text-primary cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          {CHORD_CATEGORIES.map((cat) => {
-            const active = selectedCategory === cat.id
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => {
-                  setSelectedCategory(cat.id)
-                  react('FOCUSED', `Showing ${cat.label} voicings!`)
-                }}
-                className={`relative shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                  active ? 'text-cta-text' : 'bg-surface-elevated border border-rim text-text-secondary hover:text-text-primary'
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="chordCategoryPill"
-                    transition={MOTION_SPRINGS.liquidDock}
-                    className="absolute inset-0 rounded-full bg-cta-bg shadow-sm"
-                  />
-                )}
-                <span className="relative z-10">{cat.label}</span>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* Featured Interactive Fretboard Card */}
-      <StudioCard className="p-5 sm:p-6">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-          <div className="md:col-span-5 flex flex-col items-center">
-            <AnimatedFretboard
-              chord={selectedChord}
-              activeStrumString={activeStrumString}
-              onPluckString={handlePluckString}
-            />
-            <p className="mt-1 text-[11px] text-text-muted">
-              Click any unmuted string to pluck individual notes
-            </p>
           </div>
 
-          <div className="md:col-span-7 space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <div className="flex items-baseline gap-2.5">
-                  <span className="text-4xl font-black text-amber">
-                    {selectedChord.shortName}
-                  </span>
-                  <h3 className="text-lg font-bold text-text-primary">
-                    {selectedChord.name}
-                  </h3>
-                </div>
-                <p className="mt-1 text-xs text-text-secondary">
-                  Notes: <span className="font-semibold text-text-primary">{selectedChord.notes}</span>
-                  <span className="mx-2 opacity-40">•</span>
-                  Intervals:{' '}
-                  <span className="font-mono text-amber">{selectedChord.intervals}</span>
-                </p>
-                <p className="mt-1 text-xs text-text-muted">
-                  {selectedChord.baseFret > 1
-                    ? `Position: Fret ${selectedChord.baseFret}`
-                    : 'Position: Open Nut'}
-                </p>
-              </div>
-
-              <StudioPill
-                tone={
-                  selectedChord.difficulty === 'Beginner'
-                    ? 'live'
-                    : selectedChord.difficulty === 'Barre'
-                      ? 'amber'
-                      : 'neutral'
-                }
-              >
-                {selectedChord.difficulty}
-              </StudioPill>
-            </div>
-
-            {/* Playback Mode Controls */}
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <StudioButton
-                onClick={() => void handlePlayMode(selectedChord, 'down')}
-                className="!px-4 !py-2 !text-xs"
-              >
-                <ArrowDown className="h-3.5 w-3.5" />
-                Down Strum
-              </StudioButton>
-
-              <StudioButton
-                variant="secondary"
-                onClick={() => void handlePlayMode(selectedChord, 'up')}
-                className="!px-4 !py-2 !text-xs"
-              >
-                <ArrowUp className="h-3.5 w-3.5 text-amber" />
-                Up Strum
-              </StudioButton>
-
-              <StudioButton
-                variant="secondary"
-                onClick={() => void handlePlayMode(selectedChord, 'arpeggio')}
-                className="!px-4 !py-2 !text-xs"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-live" />
-                Arpeggio
-              </StudioButton>
-
-              <StudioButton
-                variant="amber"
-                onClick={() => handleAddToProgression(selectedChord)}
-                className="!px-4 !py-2 !text-xs"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add to Chain
-              </StudioButton>
-            </div>
-          </div>
-        </div>
-      </StudioCard>
-
-      {/* Progression Builder / Save to Riff Vault Bar */}
-      <StudioCard className="p-4 sm:p-5 space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <ListMusic className="h-4 w-4 text-amber" />
-            <h3 className="text-sm font-semibold text-text-primary">
-              Progression Builder
-            </h3>
-            <span className="text-xs text-text-muted">({progression.length} chords)</span>
+          <div className="rounded-2xl bg-amber/10 border border-amber/25 px-3.5 py-2 font-mono text-xs font-bold text-amber">
+            {progressionChain.join(' - ')}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <StudioButton
-              variant={playingProgIndex >= 0 ? 'amber' : 'primary'}
-              disabled={progression.length === 0}
-              onClick={handlePlayProgression}
-              className="!px-3.5 !py-1.5 !text-xs"
-            >
-              {playingProgIndex >= 0 ? (
-                <>
-                  <Square className="h-3 w-3" />
-                  Stop
-                </>
-              ) : (
-                <>
-                  <Play className="h-3 w-3" />
-                  Preview Chain
-                </>
-              )}
-            </StudioButton>
-
-            <StudioButton
-              variant="secondary"
-              disabled={progression.length === 0}
-              onClick={() => setIsSaveModalOpen(true)}
-              className="!px-3.5 !py-1.5 !text-xs"
-            >
-              <BookmarkPlus className="h-3.5 w-3.5 text-amber" />
-              Save to Vault
-            </StudioButton>
-
-            {progression.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => {
-                  stopAllPlayback()
-                  setProgression([])
-                }}
-                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium text-text-muted hover:text-error cursor-pointer"
-              >
-                <ClearIcon />
-                Clear
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  const loaded = CLASSIC_PROGRESSION_SHORTNAMES.map((s) =>
-                    GUITAR_CHORDS.find((c) => c.shortName === s),
-                  ).filter((c): c is ChordDiagramData => Boolean(c))
-                  setProgression(loaded)
-                }}
-                className="text-xs font-semibold text-amber hover:underline cursor-pointer"
-              >
-                Load C - G - Am - F
-              </button>
-            )}
-          </div>
-        </div>
-
-        {progression.length === 0 ? (
-          <p className="text-xs text-text-muted py-1">
-            Tap &ldquo;Add to Chain&rdquo; or click &ldquo;+&rdquo; on any chord below to build a
-            progression and save it to your Riff Vault.
-          </p>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            {progression.map((chord, idx) => {
-              const isPlaying = playingProgIndex === idx
-              return (
-                <motion.div
-                  key={`${chord.shortName}-${idx}`}
-                  layout
-                  initial={{ scale: 0.85, opacity: 0 }}
-                  animate={{ scale: isPlaying ? 1.08 : 1, opacity: 1 }}
-                  transition={MOTION_SPRINGS.bouncyTap}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
-                    isPlaying
-                      ? 'bg-amber text-[#1A1000] border-amber shadow-md'
-                      : 'studio-card-elevated text-text-primary'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedChord(chord)
-                      void handlePlayMode(chord, 'down')
-                    }}
-                    className="cursor-pointer font-mono"
-                  >
-                    {chord.shortName}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${chord.shortName}`}
-                    onClick={() =>
-                      setProgression((prev) => prev.filter((_, itemIdx) => itemIdx !== idx))
-                    }
-                    className={`opacity-65 hover:opacity-100 cursor-pointer ${
-                      isPlaying ? 'text-[#1A1000]' : 'text-text-muted hover:text-error'
-                    }`}
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </motion.div>
-              )
-            })}
-          </div>
-        )}
-      </StudioCard>
-
-      {/* Chord Voicings Grid */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-text-primary">
-            Browse Library ({filteredChords.length})
-          </h3>
-        </div>
-
-        {filteredChords.length === 0 ? (
-          <StudioCard className="p-8 text-center">
-            <p className="text-sm font-semibold text-text-primary">No matching chords</p>
-            <p className="text-xs text-text-secondary mt-1">
-              Try clearing your search or switching category pills.
-            </p>
-          </StudioCard>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-            {filteredChords.map((chord) => {
-              const isSelected = chord.shortName === selectedChord.shortName
-              return (
-                <motion.div
-                  key={chord.shortName}
-                  whileHover={{ y: -2 }}
-                  whileTap={{ scale: 0.94 }}
-                  transition={MOTION_SPRINGS.bouncyTap}
-                  className={`relative rounded-2xl border p-3.5 transition-colors cursor-pointer gpu-layer ${
-                    isSelected
-                      ? 'bg-cta-bg text-cta-text border-amber shadow-lg'
-                      : 'studio-card text-text-primary hover:border-amber/45'
-                  }`}
-                  onClick={() => {
-                    setSelectedChord(chord)
-                    void handlePlayMode(chord, 'down')
-                  }}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-xl font-black leading-tight">{chord.shortName}</p>
-                      <p
-                        className={`text-[11px] font-medium mt-0.5 ${
-                          isSelected ? 'opacity-80' : 'text-text-secondary'
-                        }`}
-                      >
-                        {chord.name}
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      title={`Add ${chord.shortName} to progression`}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        handleAddToProgression(chord)
-                      }}
-                      className={`h-7 w-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                        isSelected
-                          ? 'bg-black/15 text-cta-text hover:bg-black/25'
-                          : 'bg-surface-elevated text-amber hover:bg-amber hover:text-[#1A1000]'
-                      }`}
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-
-                  <div className="mt-2.5 flex items-center justify-between text-[10px]">
-                    <span className={isSelected ? 'text-amber font-bold' : 'text-text-muted'}>
-                      {chord.difficulty}
-                    </span>
-                    <span className={`font-mono ${isSelected ? 'opacity-80' : 'text-text-muted'}`}>
-                      {chord.notes}
-                    </span>
-                  </div>
-                </motion.div>
-              )
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Save Progression to Riff Vault Modal */}
-      <AnimatePresence>
-        {isSaveModalOpen && session && (
-          <SaveProgressionModal
-            progression={progressionString}
-            ownerEmail={session.email}
-            isGuest={isGuest}
-            onClose={() => setIsSaveModalOpen(false)}
-          />
-        )}
-      </AnimatePresence>
-    </div>
-  )
-}
-
-function ClearIcon() {
-  return <Eraser className="h-3 w-3" />
-}
-
-function SaveProgressionModal({
-  progression,
-  ownerEmail,
-  isGuest,
-  onClose,
-}: {
-  progression: string
-  ownerEmail: string
-  isGuest: boolean
-  onClose: () => void
-}) {
-  const { showToast } = useToast()
-  const [title, setTitle] = useState('Acoustic Chord Idea')
-  const [keySignature, setKeySignature] = useState('C Major')
-  const [tempoBpm, setTempoBpm] = useState('100')
-  const [notes, setNotes] = useState('Created in Chord Library Progression Builder')
-  const [isSaving, setIsSaving] = useState(false)
-
-  const handleSave = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!title.trim()) return
-
-    setIsSaving(true)
-    try {
-      const bpmNum = Number.parseInt(tempoBpm, 10)
-      await vaultService.createRiff(
-        {
-          title: title.trim(),
-          progression,
-          tuning: TUNING_PRESETS[0],
-          tempoBpm: Number.isFinite(bpmNum) ? bpmNum : 100,
-          keySignature: keySignature.trim() || 'Standard',
-          notes: notes.trim() || 'Created in Chord Library',
-        },
-        ownerEmail,
-        isGuest,
-      )
-      showToast(
-        isGuest
-          ? `Saved "${title.trim()}" locally in Guest Vault`
-          : `Saved "${title.trim()}" to your Cloud Riff Vault!`,
-        'success',
-      )
-      onClose()
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to save riff', 'error')
-    } finally {
-      setIsSaving(false)
-    }
-  }
-
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
-      onClick={onClose}
-    >
-      <motion.form
-        onSubmit={handleSave}
-        initial={{ scale: 0.92, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.94, opacity: 0 }}
-        transition={MOTION_SPRINGS.studioCard}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-[24px] studio-card p-6 space-y-3.5"
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <FolderPlus className="h-4 w-4 text-amber" />
-            <h3 className="text-base font-bold text-text-primary">Save Progression to Vault</h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-text-muted hover:text-text-primary cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="rounded-xl border border-rim bg-surface-elevated px-3.5 py-2.5 font-mono text-xs font-bold text-amber">
-          {progression}
-        </div>
-
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Riff Title</label>
           <input
             type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-            className="w-full rounded-xl border border-rim bg-surface-elevated px-3.5 py-2 text-sm text-text-primary outline-none focus:border-amber"
+            value={riffTitle}
+            onChange={(e) => setRiffTitle(e.target.value)}
+            maxLength={60}
+            autoFocus
+            placeholder="Riff title..."
+            className="w-full rounded-2xl border border-glass-border bg-surface px-4 py-2.5 text-sm text-text-primary outline-none focus:border-amber"
           />
-        </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">Key</label>
-            <input
-              type="text"
-              value={keySignature}
-              onChange={(e) => setKeySignature(e.target.value)}
-              className="w-full rounded-xl border border-rim bg-surface-elevated px-3.5 py-2 text-sm text-text-primary outline-none focus:border-amber"
-            />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setSaveModalOpen(false)}
+              className="rounded-full px-4 py-2 text-xs font-semibold liquid-glass-pill text-text-secondary cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingRiff}
+              className="rounded-full bg-amber px-4 py-2 text-xs font-bold text-[#09090B] shadow-sm hover:brightness-105 cursor-pointer disabled:opacity-60"
+            >
+              {savingRiff ? 'Saving...' : 'Save Riff'}
+            </button>
           </div>
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1">BPM</label>
-            <input
-              type="number"
-              value={tempoBpm}
-              onChange={(e) => setTempoBpm(e.target.value)}
-              className="w-full rounded-xl border border-rim bg-surface-elevated px-3.5 py-2 text-sm text-text-primary outline-none focus:border-amber"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1">Notes</label>
-          <textarea
-            rows={2}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            className="w-full rounded-xl border border-rim bg-surface-elevated px-3.5 py-2 text-sm text-text-primary outline-none focus:border-amber resize-none"
-          />
-        </div>
-
-        <div className="flex justify-end gap-2 pt-1">
-          <StudioButton variant="secondary" onClick={onClose}>
-            Cancel
-          </StudioButton>
-          <StudioButton type="submit" disabled={isSaving}>
-            {isSaving ? 'Saving...' : 'Save to Riff Vault'}
-          </StudioButton>
-        </div>
-      </motion.form>
-    </motion.div>
+        </form>
+      </StudioModal>
+    </div>
   )
 }

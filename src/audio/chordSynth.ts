@@ -48,42 +48,53 @@ export function computeChordFrequencies(
 }
 
 /**
- * Synthesizes a warm steel acoustic string pluck using layered detuned
- * Triangle + Sawtooth oscillators through a dynamic low-pass body filter
- * and filtered pick transient, routed into the master DynamicsCompressorNode.
+ * Synchronous steel-string acoustic guitar synthesis scheduled directly
+ * on a running AudioContext so zero microtask jitter occurs during strums.
  */
-export async function playSteelAcousticString(
+function scheduleSteelAcousticString(
+  ctx: AudioContext,
   frequencyHz: number,
   options: AcousticStringOptions = {},
-): Promise<void> {
+): void {
   if (frequencyHz <= 0) return
 
-  const ctx = await ensureAudioContextRunning()
   const masterBus = getMasterOutputNode(ctx)
-
-  const durationSec = options.durationSec ?? 1.55
+  const durationSec = options.durationSec ?? 1.65
   const startTime = ctx.currentTime + (options.startTimeOffsetSec ?? 0)
   const stopTime = startTime + durationSec
-  const bodyBoost = frequencyHz < 180 ? 1.25 : 1.05
-  const baseGain = (options.gain ?? 0.34) * bodyBoost
+  const bodyBoost = frequencyHz < 180 ? 1.24 : 1.05
+  const baseGain = (options.gain ?? 0.56) * bodyBoost
 
-  // Master voice amplitude envelope (3ms attack -> natural acoustic string decay)
+  // Master voice envelope (crisp 3ms plectrum attack -> warm dreadnought sustain)
   const voiceGain = ctx.createGain()
   voiceGain.gain.setValueAtTime(0.0001, startTime)
-  voiceGain.gain.linearRampToValueAtTime(baseGain, startTime + 0.004)
-  voiceGain.gain.exponentialRampToValueAtTime(baseGain * 0.48, startTime + 0.32)
+  voiceGain.gain.linearRampToValueAtTime(baseGain, startTime + 0.003)
+  voiceGain.gain.exponentialRampToValueAtTime(baseGain * 0.52, startTime + 0.36)
   voiceGain.gain.exponentialRampToValueAtTime(0.0008, stopTime)
 
-  // Dynamic low-pass string brightness envelope (bright pick attack -> warm wood sustain)
-  const filter = ctx.createBiquadFilter()
-  filter.type = 'lowpass'
-  filter.Q.setValueAtTime(1.4, startTime)
-  const initialCutoff = Math.min(11500, Math.max(1400, frequencyHz * 8.5))
-  const sustainCutoff = Math.min(3400, Math.max(420, frequencyHz * 2.2))
-  filter.frequency.setValueAtTime(initialCutoff, startTime)
-  filter.frequency.exponentialRampToValueAtTime(sustainCutoff, startTime + 0.42)
+  // Dynamic brightness low-pass filter (bright bronze string pluck -> warm spruce decay)
+  const toneFilter = ctx.createBiquadFilter()
+  toneFilter.type = 'lowpass'
+  toneFilter.Q.setValueAtTime(1.3, startTime)
+  const initialCutoff = Math.min(12500, Math.max(1800, frequencyHz * 9.5))
+  const sustainCutoff = Math.min(3600, Math.max(520, frequencyHz * 2.4))
+  toneFilter.frequency.setValueAtTime(initialCutoff, startTime)
+  toneFilter.frequency.exponentialRampToValueAtTime(sustainCutoff, startTime + 0.45)
 
-  // Slight ±1.8 cents dual-detune chorus matching Android synthesis
+  // Wooden Acoustic Body Resonance Filters (110 Hz air chamber + 235 Hz top wood)
+  const bodyLowResonance = ctx.createBiquadFilter()
+  bodyLowResonance.type = 'peaking'
+  bodyLowResonance.frequency.setValueAtTime(110, startTime)
+  bodyLowResonance.Q.setValueAtTime(1.8, startTime)
+  bodyLowResonance.gain.setValueAtTime(4.5, startTime)
+
+  const bodyMidResonance = ctx.createBiquadFilter()
+  bodyMidResonance.type = 'peaking'
+  bodyMidResonance.frequency.setValueAtTime(235, startTime)
+  bodyMidResonance.Q.setValueAtTime(2.0, startTime)
+  bodyMidResonance.gain.setValueAtTime(3.5, startTime)
+
+  // Dual ±1.8c detuned triangle fundamental for natural steel-string chorus
   const detuneRatio = Math.pow(2, 1.8 / 1200)
 
   const oscLow = ctx.createOscillator()
@@ -94,80 +105,111 @@ export async function playSteelAcousticString(
   oscHigh.type = 'triangle'
   oscHigh.frequency.setValueAtTime(frequencyHz * detuneRatio, startTime)
 
-  // Warm sawtooth harmonic layer for steel overtone bite
+  // Bronze overtone sawtooth layer
   const oscSaw = ctx.createOscillator()
   oscSaw.type = 'sawtooth'
   oscSaw.frequency.setValueAtTime(frequencyHz, startTime)
 
   const sawGain = ctx.createGain()
-  sawGain.gain.setValueAtTime(0.24, startTime)
-  sawGain.gain.exponentialRampToValueAtTime(0.04, startTime + 0.45)
+  sawGain.gain.setValueAtTime(0.28, startTime)
+  sawGain.gain.exponentialRampToValueAtTime(0.05, startTime + 0.48)
 
-  // Octave shimmer harmonic (H2)
+  // Octave & 12th harmonic shimmer (H2 + H3)
   const oscHarmonic2 = ctx.createOscillator()
   oscHarmonic2.type = 'sine'
   oscHarmonic2.frequency.setValueAtTime(frequencyHz * 2, startTime)
 
   const h2Gain = ctx.createGain()
-  h2Gain.gain.setValueAtTime(0.22 * bodyBoost, startTime)
+  h2Gain.gain.setValueAtTime(0.26 * bodyBoost, startTime)
   h2Gain.gain.exponentialRampToValueAtTime(0.001, startTime + durationSec * 0.65)
 
-  // Filtered plectrum / pick transient
+  const oscHarmonic3 = ctx.createOscillator()
+  oscHarmonic3.type = 'sine'
+  oscHarmonic3.frequency.setValueAtTime(frequencyHz * 3, startTime)
+
+  const h3Gain = ctx.createGain()
+  h3Gain.gain.setValueAtTime(0.14, startTime)
+  h3Gain.gain.exponentialRampToValueAtTime(0.001, startTime + durationSec * 0.4)
+
+  // Realistic plectrum / pick attack transient
   const noiseSource = ctx.createBufferSource()
   noiseSource.buffer = getSharedNoiseBuffer(ctx)
 
   const pickFilter = ctx.createBiquadFilter()
   pickFilter.type = 'bandpass'
-  pickFilter.frequency.setValueAtTime(Math.min(4800, Math.max(1800, frequencyHz * 6)), startTime)
-  pickFilter.Q.setValueAtTime(1.2, startTime)
+  pickFilter.frequency.setValueAtTime(
+    Math.min(5200, Math.max(1900, frequencyHz * 6.5)),
+    startTime,
+  )
+  pickFilter.Q.setValueAtTime(1.15, startTime)
 
   const pickGain = ctx.createGain()
   pickGain.gain.setValueAtTime(0.0001, startTime)
-  pickGain.gain.linearRampToValueAtTime(0.22, startTime + 0.0015)
-  pickGain.gain.exponentialRampToValueAtTime(0.0005, startTime + 0.022)
+  pickGain.gain.linearRampToValueAtTime(0.32, startTime + 0.0015)
+  pickGain.gain.exponentialRampToValueAtTime(0.0005, startTime + 0.024)
 
-  oscLow.connect(filter)
-  oscHigh.connect(filter)
+  oscLow.connect(toneFilter)
+  oscHigh.connect(toneFilter)
   oscSaw.connect(sawGain)
-  sawGain.connect(filter)
+  sawGain.connect(toneFilter)
   oscHarmonic2.connect(h2Gain)
-  h2Gain.connect(filter)
+  h2Gain.connect(toneFilter)
+  oscHarmonic3.connect(h3Gain)
+  h3Gain.connect(toneFilter)
 
   noiseSource.connect(pickFilter)
   pickFilter.connect(pickGain)
   pickGain.connect(voiceGain)
 
-  filter.connect(voiceGain)
+  toneFilter.connect(bodyLowResonance)
+  bodyLowResonance.connect(bodyMidResonance)
+  bodyMidResonance.connect(voiceGain)
   voiceGain.connect(masterBus)
 
   oscLow.start(startTime)
   oscHigh.start(startTime)
   oscSaw.start(startTime)
   oscHarmonic2.start(startTime)
+  oscHarmonic3.start(startTime)
   noiseSource.start(startTime)
 
   oscLow.stop(stopTime + 0.02)
   oscHigh.stop(stopTime + 0.02)
   oscSaw.stop(stopTime + 0.02)
   oscHarmonic2.stop(stopTime + 0.02)
+  oscHarmonic3.stop(stopTime + 0.02)
   noiseSource.stop(startTime + 0.04)
 
   oscLow.onended = () => {
     voiceGain.disconnect()
-    filter.disconnect()
+    toneFilter.disconnect()
+    bodyLowResonance.disconnect()
+    bodyMidResonance.disconnect()
   }
+}
+
+export async function playSteelAcousticString(
+  frequencyHz: number,
+  options: AcousticStringOptions = {},
+): Promise<void> {
+  if (frequencyHz <= 0) return
+  const ctx = await ensureAudioContextRunning()
+  scheduleSteelAcousticString(ctx, frequencyHz, options)
 }
 
 export async function playGuitarStringTone(
   frequencyHz: number,
   durationSec = 1.65,
 ): Promise<void> {
-  return playSteelAcousticString(frequencyHz, { durationSec, gain: 0.42 })
+  if (frequencyHz <= 0) return
+  const ctx = await ensureAudioContextRunning()
+  scheduleSteelAcousticString(ctx, frequencyHz, { durationSec, gain: 0.58 })
 }
 
 /**
- * Strums a 6-string chord with staggered downstroke or upstroke timing (35ms–50ms).
- * Returns a cancellation function to clear visual string highlight timers cleanly.
+ * Strums a 6-string chord with staggered downstroke (low E -> high e) or
+ * upstroke (high e -> low E) timing, ensuring AudioContext is resumed first
+ * so the very first click plays cleanly and loudly.
  */
 export async function strumChord(
   frets: number[],
@@ -175,11 +217,11 @@ export async function strumChord(
   options: StrumChordOptions = {},
 ): Promise<() => void> {
   const direction = options.direction ?? 'down'
-  const strumDelayMs = Math.max(30, Math.min(240, options.strumDelayMs ?? 42))
-  const durationSec = options.durationSec ?? 1.55
+  const strumDelayMs = Math.max(28, Math.min(240, options.strumDelayMs ?? 42))
+  const durationSec = options.durationSec ?? 1.65
   const referencePitchHz = options.referencePitchHz ?? 440
 
-  await ensureAudioContextRunning()
+  const ctx = await ensureAudioContextRunning()
 
   const notes = computeChordFrequencies(frets, baseFret, referencePitchHz)
   const ordered = direction === 'up' ? [...notes].reverse() : notes
@@ -189,10 +231,10 @@ export async function strumChord(
 
   ordered.forEach((item, idx) => {
     const offsetSec = (idx * strumDelayMs) / 1000
-    void playSteelAcousticString(item.frequencyHz, {
+    scheduleSteelAcousticString(ctx, item.frequencyHz, {
       durationSec,
       startTimeOffsetSec: offsetSec,
-      gain: 0.25,
+      gain: 0.34,
     })
 
     const timerId = window.setTimeout(() => {
@@ -208,12 +250,43 @@ export async function strumChord(
       options.onStringActive?.(-1)
       options.onComplete?.()
     }
-  }, ordered.length * strumDelayMs + 240)
+  }, ordered.length * strumDelayMs + 260)
   timerIds.push(endTimerId)
 
   return () => {
     cancelled = true
     timerIds.forEach((id) => window.clearTimeout(id))
     options.onStringActive?.(-1)
+  }
+}
+
+/**
+ * Subtle harmonic acoustic bell chime played during Light <-> Dark celestial transition.
+ */
+export async function playThemeTransitionChime(toDark: boolean): Promise<void> {
+  try {
+    const ctx = await ensureAudioContextRunning()
+    const masterBus = getMasterOutputNode(ctx)
+    const freqs = toDark ? [523.25, 392.0] : [392.0, 587.33] // C5->G4 dusk, G4->D5 dawn
+
+    freqs.forEach((hz, idx) => {
+      const start = ctx.currentTime + idx * 0.085
+      const osc = ctx.createOscillator()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(hz, start)
+
+      const gain = ctx.createGain()
+      gain.gain.setValueAtTime(0.0001, start)
+      gain.gain.linearRampToValueAtTime(0.11, start + 0.015)
+      gain.gain.exponentialRampToValueAtTime(0.0004, start + 0.68)
+
+      osc.connect(gain)
+      gain.connect(masterBus)
+      osc.start(start)
+      osc.stop(start + 0.72)
+      osc.onended = () => gain.disconnect()
+    })
+  } catch {
+    // Silently skip chime if audio playback is not allowed
   }
 }

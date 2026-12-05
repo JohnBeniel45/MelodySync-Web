@@ -9,9 +9,7 @@ import {
   Loader2,
   Lock,
   Mail,
-  Moon,
   Sparkles,
-  Sun,
   User as UserIcon,
   Volume2,
 } from 'lucide-react'
@@ -19,9 +17,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { playGuitarStringTone, strumChord } from '../audio/chordSynth'
 import { CosmicUniverseCanvas } from '../components/canvas/CosmicUniverseCanvas'
+import { ScenicThemeToggle } from '../components/ui/ScenicThemeToggle'
 import { StudioButton } from '../components/ui/StudioPrimitives'
 import { useAuth } from '../hooks/useAuth'
-import { useTheme } from '../hooks/useTheme'
 import { MOTION_SPRINGS } from '../utils/designTokens'
 
 const PREVIEW_CHORDS = [
@@ -32,7 +30,6 @@ const PREVIEW_CHORDS = [
 
 export function AuthPage() {
   const navigate = useNavigate()
-  const { isDark, toggleTheme } = useTheme()
   const {
     isAuthenticated,
     isLoading: isAuthBooting,
@@ -157,17 +154,7 @@ export function AuthPage() {
           <span className="h-1.5 w-1.5 rounded-full bg-live" />
         </div>
 
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.92 }}
-          transition={MOTION_SPRINGS.bouncyTap}
-          onClick={toggleTheme}
-          aria-label="Toggle studio theme"
-          className="inline-flex items-center gap-1.5 rounded-full studio-card-elevated px-3.5 py-1.5 text-xs font-semibold text-text-primary cursor-pointer"
-        >
-          {isDark ? <Moon className="h-3.5 w-3.5 text-amber" /> : <Sun className="h-3.5 w-3.5 text-amber" />}
-          <span>{isDark ? 'Obsidian' : 'Alabaster'}</span>
-        </motion.button>
+        <ScenicThemeToggle compact />
       </header>
 
       {/* Main Responsive Showcase + Auth Grid */}

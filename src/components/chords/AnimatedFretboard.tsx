@@ -1,330 +1,545 @@
-import { motion } from 'framer-motion'
-import { useCallback, useEffect, useRef } from 'react'
-import { useTheme } from '../../hooks/useTheme'
+import { motion, AnimatePresence } from 'framer-motion'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { OPEN_STRING_FREQUENCIES } from '../../audio/chordSynth'
+import { frequencyToNearestNote, scaleFrequencyForA4 } from '../../audio/pitchDetector'
 import type { ChordDiagramData } from '../../types/melodysync'
 import { MOTION_SPRINGS } from '../../utils/designTokens'
 
 interface AnimatedFretboardProps {
   chord: ChordDiagramData
-  activeStrumString: number
-  onPluckString?: (stringIndex: number) => void
-  className?: string
+  vibratingStrings?: number[]
+  referencePitchHz?: number
+  onPluckString?: (
+    stringIndex: number,
+    frequencyHz: number,
+    noteLabel: string,
+  ) => void
+  compact?: boolean
 }
 
 const STRING_LABELS = ['E', 'A', 'D', 'G', 'B', 'e'] as const
-const NUM_STRINGS = 6
-const NUM_FRETS = 5
-const VB_W = 240
-const VB_H = 266
-const TOP_Y = 38
-const BOTTOM_Y = 236
-const SIDE_X = 34
-const FRETBOARD_W = VB_W - SIDE_X * 2
-const FRETBOARD_H = BOTTOM_Y - TOP_Y
-const STRING_SPACING = FRETBOARD_W / (NUM_STRINGS - 1)
-const FRET_SPACING = FRETBOARD_H / NUM_FRETS
+const FRET_ROWS = 5
+const PADDING_X = 36
+const PADDING_TOP = 46
+const BOARD_WIDTH = 200
+const BOARD_HEIGHT = 190
+const SVG_WIDTH = 272
+const SVG_HEIGHT = 274
+
+const STRING_GAUGES = [2.7, 2.35, 2.05, 1.75, 1.5, 1.25] as const
 
 export function AnimatedFretboard({
   chord,
-  activeStrumString,
+  vibratingStrings = [],
+  referencePitchHz = 440,
   onPluckString,
-  className = '',
+  compact = false,
 }: AnimatedFretboardProps) {
-  const { isDark } = useTheme()
-  const stringPathRefs = useRef<Array<SVGPathElement | null>>([])
-  const vibrationStartRef = useRef<Float64Array>(new Float64Array(NUM_STRINGS))
-  const rafIdRef = useRef<number | null>(null)
+  const svgRef = useRef<SVGSVGElement | null>(null)
+  const isRakingRef = useRef(false)
+  const lastRakedRef = useRef<number | null>(null)
+  const pluckTimersRef = useRef<Map<number, number>>(new Map())
+  const [localRinging, setLocalRinging] = useState<number[]>([])
+  const [lastPluckedInfo, setLastPluckedInfo] = useState<{
+    stringIndex: number
+    noteLabel: string
+    nonce: number
+  } | null>(null)
 
-  const startVibrationLoop = useCallback(() => {
-    if (rafIdRef.current !== null || document.hidden) return
-
-    const step = (now: number) => {
-      let anyActive = false
-
-      for (let i = 0; i < NUM_STRINGS; i++) {
-        const pathEl = stringPathRefs.current[i]
-        const startTime = vibrationStartRef.current[i]
-        const x = SIDE_X + i * STRING_SPACING
-        if (!pathEl) continue
-
-        if (startTime < 0) {
-          // Initialize pending vibration timestamp using rAF's monotonic frame clock
-          vibrationStartRef.current[i] = now
-          anyActive = true
-          continue
-        }
-
-        if (startTime === 0) {
-          pathEl.setAttribute('d', `M ${x} ${TOP_Y} L ${x} ${BOTTOM_Y}`)
-          continue
-        }
-
-        const elapsedSec = (now - startTime) / 1000
-        if (elapsedSec > 0.78) {
-          vibrationStartRef.current[i] = 0
-          pathEl.setAttribute('d', `M ${x} ${TOP_Y} L ${x} ${BOTTOM_Y}`)
-          continue
-        }
-
-        anyActive = true
-        const decay = Math.exp(-elapsedSec * 4.4)
-        const maxDisplacement = (3.8 - i * 0.28) * decay
-        const phase = elapsedSec * (68 - i * 5)
-        const dx1 = Math.sin(phase) * maxDisplacement
-        const dx2 = Math.sin(phase + 0.5) * maxDisplacement
-        const midY1 = TOP_Y + FRETBOARD_H * 0.33
-        const midY2 = TOP_Y + FRETBOARD_H * 0.67
-
-        pathEl.setAttribute(
-          'd',
-          `M ${x} ${TOP_Y} C ${x + dx1} ${midY1}, ${x + dx2} ${midY2}, ${x} ${BOTTOM_Y}`,
-        )
-      }
-
-      if (anyActive && !document.hidden) {
-        rafIdRef.current = requestAnimationFrame(step)
-      } else {
-        rafIdRef.current = null
-      }
-    }
-
-    rafIdRef.current = requestAnimationFrame(step)
-  }, [])
-
-  const triggerStringVibration = useCallback(
-    (idx: number) => {
-      if (idx < 0 || idx >= NUM_STRINGS) return
-      vibrationStartRef.current[idx] = -1
-      startVibrationLoop()
-    },
-    [startVibrationLoop],
+  const stringX = useCallback(
+    (idx: number) => PADDING_X + (idx / 5) * BOARD_WIDTH,
+    [],
   )
 
-  useEffect(() => {
-    if (activeStrumString >= 0 && activeStrumString < NUM_STRINGS) {
-      triggerStringVibration(activeStrumString)
-    }
-  }, [activeStrumString, triggerStringVibration])
+  const fretY = useCallback(
+    (fretRow: number) => PADDING_TOP + (fretRow / FRET_ROWS) * BOARD_HEIGHT,
+    [],
+  )
+
+  // Compute exact Hz and sounding note label (e.g. "C3", "E3", "G3") per string
+  const stringMetadata = useMemo(() => {
+    return Array.from({ length: 6 }, (_, idx) => {
+      const fretVal = chord.frets[idx] ?? -1
+      const muted = fretVal === -1
+      const baseFreq = scaleFrequencyForA4(
+        OPEN_STRING_FREQUENCIES[idx],
+        referencePitchHz,
+      )
+      const effectiveFret = muted
+        ? 0
+        : fretVal === 0
+          ? 0
+          : chord.baseFret - 1 + fretVal
+      const frequencyHz = muted ? 0 : baseFreq * Math.pow(2, effectiveFret / 12)
+      const noteInfo = muted
+        ? null
+        : frequencyToNearestNote(frequencyHz, referencePitchHz)
+      const noteLabel = noteInfo ? `${noteInfo.note}${noteInfo.octave}` : 'X'
+      return {
+        stringIndex: idx,
+        fretVal,
+        muted,
+        frequencyHz,
+        noteLabel,
+      }
+    })
+  }, [chord.baseFret, chord.frets, referencePitchHz])
 
   useEffect(() => {
+    const timersMap = pluckTimersRef.current
     return () => {
-      if (rafIdRef.current !== null) {
-        cancelAnimationFrame(rafIdRef.current)
-      }
+      timersMap.forEach((timerId) => window.clearTimeout(timerId))
+      timersMap.clear()
     }
   }, [])
 
-  const nutColor = isDark ? '#F4F4F5' : '#18181B'
-  const fretColor = isDark ? '#3F3F46' : '#D4D4D8'
-  const stringColor = isDark ? '#71717A' : '#A1A1AA'
-  const inlayColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)'
-  const activeColor = isDark ? '#34D399' : '#16A34A'
-  const amberColor = isDark ? '#F59E0B' : '#D97706'
-  const mutedColor = isDark ? '#FB7185' : '#DC2626'
+  const triggerStringPluck = useCallback(
+    (stringIndex: number) => {
+      const meta = stringMetadata[stringIndex]
+      if (!meta || meta.muted) return
 
-  // Optional barre bar across finger 1 on fret 1
-  const barreIndices = chord.isBarre
-    ? chord.frets
-        .map((fret, idx) => (fret === 1 && chord.fingers[idx] === 1 ? idx : -1))
-        .filter((idx) => idx >= 0)
-    : []
-  const hasBarreBar = barreIndices.length >= 2
+      setLocalRinging((prev) =>
+        prev.includes(stringIndex) ? prev : [...prev, stringIndex],
+      )
+      setLastPluckedInfo({
+        stringIndex,
+        noteLabel: meta.noteLabel,
+        nonce: Date.now() + stringIndex,
+      })
+
+      const existingTimer = pluckTimersRef.current.get(stringIndex)
+      if (existingTimer) {
+        window.clearTimeout(existingTimer)
+      }
+      const nextTimer = window.setTimeout(() => {
+        setLocalRinging((prev) => prev.filter((idx) => idx !== stringIndex))
+        pluckTimersRef.current.delete(stringIndex)
+      }, 680)
+      pluckTimersRef.current.set(stringIndex, nextTimer)
+
+      onPluckString?.(stringIndex, meta.frequencyHz, meta.noteLabel)
+    },
+    [onPluckString, stringMetadata],
+  )
+
+  const resolveStringFromClientX = useCallback(
+    (clientX: number): number | null => {
+      const svg = svgRef.current
+      if (!svg) return null
+      const rect = svg.getBoundingClientRect()
+      if (rect.width <= 0) return null
+      const svgX = ((clientX - rect.left) / rect.width) * SVG_WIDTH
+      if (svgX < PADDING_X - 24 || svgX > PADDING_X + BOARD_WIDTH + 24) {
+        return null
+      }
+      const rawIndex = Math.round(((svgX - PADDING_X) / BOARD_WIDTH) * 5)
+      return Math.max(0, Math.min(5, rawIndex))
+    },
+    [],
+  )
+
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent<SVGSVGElement>) => {
+      isRakingRef.current = true
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId)
+      } catch {
+        // Ignore if pointer capture is unavailable
+      }
+      const idx = resolveStringFromClientX(e.clientX)
+      if (idx !== null) {
+        lastRakedRef.current = idx
+        triggerStringPluck(idx)
+      }
+    },
+    [resolveStringFromClientX, triggerStringPluck],
+  )
+
+  const handlePointerMove = useCallback(
+    (e: React.PointerEvent<SVGSVGElement>) => {
+      if (!isRakingRef.current) return
+      const idx = resolveStringFromClientX(e.clientX)
+      if (idx !== null && idx !== lastRakedRef.current) {
+        lastRakedRef.current = idx
+        triggerStringPluck(idx)
+      }
+    },
+    [resolveStringFromClientX, triggerStringPluck],
+  )
+
+  const stopRake = useCallback(() => {
+    isRakingRef.current = false
+    lastRakedRef.current = null
+  }, [])
+
+  const activeSet = useMemo(() => {
+    const merged = new Set<number>()
+    for (const s of vibratingStrings) merged.add(s)
+    for (const s of localRinging) merged.add(s)
+    return merged
+  }, [localRinging, vibratingStrings])
+
+  const markerFrets = [3, 5, 7, 9, 12]
 
   return (
-    <div className={`w-full max-w-[260px] mx-auto select-none ${className}`}>
+    <div className="relative flex flex-col items-center select-none">
+      {/* Floating Sounding Note Pill Badge */}
+      <div className="h-8 mb-1 flex items-center justify-center">
+        <AnimatePresence mode="popLayout">
+          {lastPluckedInfo ? (
+            <motion.div
+              key={lastPluckedInfo.nonce}
+              initial={{ opacity: 0, y: 6, scale: 0.85 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.9 }}
+              transition={MOTION_SPRINGS.bouncyTap}
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold liquid-glass-pill text-text-primary shadow-sm"
+            >
+              <span className="h-2 w-2 rounded-full bg-amber shadow-[0_0_8px_var(--ms-amber)]" />
+              <span className="font-mono text-amber">
+                {lastPluckedInfo.noteLabel}
+              </span>
+              <span className="text-[11px] text-text-muted">
+                String {6 - lastPluckedInfo.stringIndex}
+              </span>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="rake-hint"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="text-[11px] font-medium text-text-muted"
+            >
+              Tap or swipe across strings to play
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
       <svg
-        viewBox={`0 0 ${VB_W} ${VB_H}`}
-        className="w-full h-auto overflow-visible"
+        ref={svgRef}
+        viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={stopRake}
+        onPointerCancel={stopRake}
+        onPointerLeave={stopRake}
         role="img"
-        aria-label={`${chord.name} guitar chord diagram`}
+        aria-label={`${chord.name} interactive guitar fretboard diagram`}
+        className={`${
+          compact ? 'w-52 sm:w-56' : 'w-60 sm:w-64'
+        } h-auto touch-none cursor-grab active:cursor-grabbing overflow-visible`}
       >
-        {/* Subtle Fretboard Wood Surface */}
+        <defs>
+          <linearGradient id="msFretboardWood" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--ms-surface-elevated)" stopOpacity="0.96" />
+            <stop offset="100%" stopColor="var(--ms-surface)" stopOpacity="0.88" />
+          </linearGradient>
+          <linearGradient id="msStringAmber" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#FBBF24" />
+            <stop offset="100%" stopColor="#D97706" />
+          </linearGradient>
+        </defs>
+
+        {/* Subtle fretboard backing plate */}
         <rect
-          x={SIDE_X}
-          y={TOP_Y}
-          width={FRETBOARD_W}
-          height={FRETBOARD_H}
-          rx={4}
-          fill={isDark ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.025)'}
+          x={PADDING_X - 6}
+          y={PADDING_TOP}
+          width={BOARD_WIDTH + 12}
+          height={BOARD_HEIGHT}
+          rx={10}
+          fill="url(#msFretboardWood)"
+          stroke="var(--ms-glass-border)"
+          strokeWidth={1}
         />
 
-        {/* Fret Inlay Markers (Fret 3 & Fret 5) */}
-        {[3, 5].map((fretNum) => (
-          <circle
-            key={`inlay-${fretNum}`}
-            cx={VB_W / 2}
-            cy={TOP_Y + (fretNum - 0.5) * FRET_SPACING}
-            r={4.2}
-            fill={inlayColor}
-          />
-        ))}
-
-        {/* Base Fret Indicator for Barre / Movable Voicings */}
+        {/* Base fret badge for high positions */}
         {chord.baseFret > 1 && (
           <text
-            x={SIDE_X - 10}
-            y={TOP_Y + FRET_SPACING * 0.5 + 4}
-            textAnchor="end"
-            fontSize="11"
-            fontWeight="700"
-            fill={amberColor}
+            x={PADDING_X - 18}
+            y={fretY(0.58)}
+            textAnchor="middle"
+            className="fill-amber font-mono text-[11px] font-bold"
           >
             {chord.baseFret}fr
           </text>
         )}
 
-        {/* Nut or Top Fret */}
-        <line
-          x1={SIDE_X - 1}
-          y1={TOP_Y}
-          x2={SIDE_X + FRETBOARD_W + 1}
-          y2={TOP_Y}
-          stroke={chord.baseFret === 1 ? nutColor : fretColor}
-          strokeWidth={chord.baseFret === 1 ? 5.5 : 2}
-          strokeLinecap="round"
-        />
-
-        {/* Fret Wires */}
-        {Array.from({ length: NUM_FRETS }, (_, i) => i + 1).map((fret) => {
-          const y = TOP_Y + fret * FRET_SPACING
+        {/* Fretboard Position Inlay Dots */}
+        {Array.from({ length: FRET_ROWS }, (_, rowIdx) => {
+          const actualFret = chord.baseFret + rowIdx
+          if (!markerFrets.includes(actualFret)) return null
+          const yMid = fretY(rowIdx + 0.5)
+          if (actualFret === 12) {
+            return (
+              <g key={`inlay-${actualFret}`} opacity={0.28}>
+                <circle
+                  cx={PADDING_X + BOARD_WIDTH * 0.34}
+                  cy={yMid}
+                  r={4.5}
+                  fill="var(--ms-text-muted)"
+                />
+                <circle
+                  cx={PADDING_X + BOARD_WIDTH * 0.66}
+                  cy={yMid}
+                  r={4.5}
+                  fill="var(--ms-text-muted)"
+                />
+              </g>
+            )
+          }
           return (
-            <line
-              key={`fret-${fret}`}
-              x1={SIDE_X}
-              y1={y}
-              x2={SIDE_X + FRETBOARD_W}
-              y2={y}
-              stroke={fretColor}
-              strokeWidth={1.6}
+            <circle
+              key={`inlay-${actualFret}`}
+              cx={PADDING_X + BOARD_WIDTH * 0.5}
+              cy={yMid}
+              r={4.5}
+              fill="var(--ms-text-muted)"
+              opacity={0.26}
             />
           )
         })}
 
-        {/* Barre Bar */}
-        {hasBarreBar && (
-          <motion.rect
-            key={`barre-${chord.shortName}`}
-            initial={{ scaleX: 0.4, opacity: 0 }}
-            animate={{ scaleX: 1, opacity: 0.92 }}
-            transition={MOTION_SPRINGS.bouncyTap}
-            x={SIDE_X + barreIndices[0] * STRING_SPACING - 8}
-            y={TOP_Y + 0.5 * FRET_SPACING - 8}
-            width={
-              (barreIndices[barreIndices.length - 1] - barreIndices[0]) * STRING_SPACING +
-              16
-            }
-            height={16}
-            rx={8}
-            fill={amberColor}
-            style={{ transformOrigin: 'center' }}
-          />
-        )}
+        {/* Horizontal Fret Wires */}
+        {Array.from({ length: FRET_ROWS + 1 }, (_, rowIdx) => {
+          const y = fretY(rowIdx)
+          const isNut = rowIdx === 0 && chord.baseFret === 1
+          return (
+            <line
+              key={`fret-${rowIdx}`}
+              x1={PADDING_X}
+              y1={y}
+              x2={PADDING_X + BOARD_WIDTH}
+              y2={y}
+              stroke={isNut ? 'var(--ms-text-primary)' : 'var(--ms-border)'}
+              strokeWidth={isNut ? 4.5 : 1.5}
+              strokeLinecap="round"
+            />
+          )
+        })}
 
-        {/* 6 Strings + Vibration Paths + Open/Muted Markers + Click Targets */}
-        {Array.from({ length: NUM_STRINGS }, (_, stringIdx) => {
-          const x = SIDE_X + stringIdx * STRING_SPACING
-          const fretVal = chord.frets[stringIdx] ?? -1
-          const fingerNum = chord.fingers[stringIdx] ?? 0
-          const isStrummed = activeStrumString === stringIdx
-          const baseWidth = Math.max(1.1, 3.3 - stringIdx * 0.42)
+        {/* Vertical Strings (Static or Vibrating Damped Sine) */}
+        {stringMetadata.map((meta) => {
+          const x = stringX(meta.stringIndex)
+          const isVibrating = activeSet.has(meta.stringIndex) && !meta.muted
+          const topY = PADDING_TOP
+          const bottomY = PADDING_TOP + BOARD_HEIGHT
+          const midY = (topY + bottomY) / 2
+          const gauge = STRING_GAUGES[meta.stringIndex]
 
           return (
-            <g key={`string-${stringIdx}`}>
-              {/* Vibrating / Static String Path */}
-              <path
-                ref={(el) => {
-                  stringPathRefs.current[stringIdx] = el
-                }}
-                d={`M ${x} ${TOP_Y} L ${x} ${BOTTOM_Y}`}
-                stroke={isStrummed ? activeColor : stringColor}
-                strokeWidth={isStrummed ? baseWidth * 1.55 : baseWidth}
-                fill="none"
-                strokeLinecap="round"
-              />
-
-              {/* Open (O) or Muted (X) Nut Marker */}
-              {fretVal === -1 && (
+            <g key={`str-${meta.stringIndex}`}>
+              {/* Nut indicator: X or Open O */}
+              {meta.muted ? (
                 <text
                   x={x}
-                  y={TOP_Y - 12}
+                  y={PADDING_TOP - 15}
                   textAnchor="middle"
-                  fontSize="12"
-                  fontWeight="800"
-                  fill={mutedColor}
+                  className="fill-rose-500 font-sans text-[13px] font-bold"
                 >
-                  X
+                  ×
                 </text>
+              ) : (
+                <g>
+                  <circle
+                    cx={x}
+                    cy={PADDING_TOP - 19}
+                    r={6.5}
+                    fill={
+                      isVibrating
+                        ? 'var(--ms-amber)'
+                        : meta.fretVal === 0
+                          ? 'transparent'
+                          : 'var(--ms-surface-elevated)'
+                    }
+                    stroke={
+                      isVibrating
+                        ? 'var(--ms-amber)'
+                        : meta.fretVal === 0
+                          ? 'var(--ms-amber)'
+                          : 'var(--ms-border)'
+                    }
+                    strokeWidth={meta.fretVal === 0 ? 2.2 : 1.2}
+                    opacity={meta.fretVal === 0 || isVibrating ? 1 : 0.72}
+                  />
+                  {/* Floating sounding note badge right above active string */}
+                  {isVibrating && (
+                    <text
+                      x={x}
+                      y={PADDING_TOP - 32}
+                      textAnchor="middle"
+                      className="fill-amber font-mono text-[10px] font-bold"
+                    >
+                      {meta.noteLabel}
+                    </text>
+                  )}
+                </g>
               )}
-              {fretVal === 0 && (
-                <circle
-                  cx={x}
-                  cy={TOP_Y - 16}
-                  r={5}
-                  fill="none"
-                  stroke={isStrummed ? activeColor : amberColor}
-                  strokeWidth={2}
+
+              {/* String Line / Acoustic Vibration Envelope */}
+              {isVibrating ? (
+                <>
+                  {/* Glowing outer blur trace */}
+                  <motion.path
+                    d={`M ${x} ${topY} Q ${x - 6} ${midY} ${x} ${bottomY}`}
+                    animate={{
+                      d: [
+                        `M ${x} ${topY} Q ${x - 7} ${midY} ${x} ${bottomY}`,
+                        `M ${x} ${topY} Q ${x + 7} ${midY} ${x} ${bottomY}`,
+                        `M ${x} ${topY} Q ${x - 4.5} ${midY} ${x} ${bottomY}`,
+                        `M ${x} ${topY} Q ${x + 3.5} ${midY} ${x} ${bottomY}`,
+                        `M ${x} ${topY} Q ${x} ${midY} ${x} ${bottomY}`,
+                      ],
+                    }}
+                    transition={{ duration: 0.62, ease: 'easeOut' }}
+                    fill="none"
+                    stroke="url(#msStringAmber)"
+                    strokeWidth={gauge + 2.4}
+                    opacity={0.34}
+                  />
+                  {/* Core vibrating steel wire */}
+                  <motion.path
+                    d={`M ${x} ${topY} Q ${x - 5} ${midY} ${x} ${bottomY}`}
+                    animate={{
+                      d: [
+                        `M ${x} ${topY} Q ${x - 5.5} ${midY} ${x} ${bottomY}`,
+                        `M ${x} ${topY} Q ${x + 5.5} ${midY} ${x} ${bottomY}`,
+                        `M ${x} ${topY} Q ${x - 3} ${midY} ${x} ${bottomY}`,
+                        `M ${x} ${topY} Q ${x + 2} ${midY} ${x} ${bottomY}`,
+                        `M ${x} ${topY} Q ${x} ${midY} ${x} ${bottomY}`,
+                      ],
+                    }}
+                    transition={{ duration: 0.58, ease: 'easeOut' }}
+                    fill="none"
+                    stroke="#FBBF24"
+                    strokeWidth={gauge + 0.8}
+                    strokeLinecap="round"
+                  />
+                </>
+              ) : (
+                <line
+                  x1={x}
+                  y1={topY}
+                  x2={x}
+                  y2={bottomY}
+                  stroke={
+                    meta.muted ? 'var(--ms-border)' : 'var(--ms-text-secondary)'
+                  }
+                  strokeWidth={gauge}
+                  opacity={meta.muted ? 0.35 : 0.78}
                 />
               )}
 
-              {/* Finger Dot with Spring Pop-In */}
-              {fretVal > 0 && fretVal <= NUM_FRETS && (
-                <motion.g
-                  key={`${chord.shortName}-dot-${stringIdx}-${fretVal}`}
-                  initial={{ scale: 0.35, opacity: 0 }}
-                  animate={{ scale: isStrummed ? 1.15 : 1, opacity: 1 }}
-                  transition={MOTION_SPRINGS.bouncyTap}
-                  style={{
-                    transformOrigin: `${x}px ${TOP_Y + (fretVal - 0.5) * FRET_SPACING}px`,
-                  }}
-                >
-                  <circle
-                    cx={x}
-                    cy={TOP_Y + (fretVal - 0.5) * FRET_SPACING}
-                    r={9.5}
-                    fill={isStrummed ? activeColor : amberColor}
-                  />
-                  {fingerNum > 0 && (
-                    <text
-                      x={x}
-                      y={TOP_Y + (fretVal - 0.5) * FRET_SPACING + 3.5}
-                      textAnchor="middle"
-                      fontSize="10.5"
-                      fontWeight="800"
-                      fill="#1A1000"
-                    >
-                      {fingerNum}
-                    </text>
-                  )}
-                </motion.g>
+              {/* Wide invisible touch/click target */}
+              {!meta.muted && (
+                <rect
+                  x={x - 16}
+                  y={PADDING_TOP - 28}
+                  width={32}
+                  height={BOARD_HEIGHT + 52}
+                  fill="transparent"
+                  className="cursor-pointer"
+                />
               )}
 
-              {/* Bottom String Label */}
+              {/* Bottom String Letter & Sounding Pitch Label */}
               <text
                 x={x}
-                y={BOTTOM_Y + 18}
+                y={PADDING_TOP + BOARD_HEIGHT + 20}
                 textAnchor="middle"
-                fontSize="10.5"
-                fontWeight="700"
-                fill={isStrummed ? activeColor : isDark ? '#A1A1AA' : '#52525B'}
+                className={`font-mono text-[11px] font-bold ${
+                  isVibrating ? 'fill-amber' : 'fill-text-secondary'
+                }`}
               >
-                {STRING_LABELS[stringIdx]}
+                {STRING_LABELS[meta.stringIndex]}
               </text>
-
-              {/* Clickable Hit Area for Individual String Pluck */}
-              <rect
-                x={x - STRING_SPACING / 2}
-                y={TOP_Y - 24}
-                width={STRING_SPACING}
-                height={FRETBOARD_H + 46}
-                fill="transparent"
-                className={fretVal === -1 ? 'cursor-not-allowed' : 'cursor-pointer'}
-                onClick={() => {
-                  if (fretVal === -1) return
-                  triggerStringVibration(stringIdx)
-                  onPluckString?.(stringIdx)
-                }}
-              />
+              {!meta.muted && (
+                <text
+                  x={x}
+                  y={PADDING_TOP + BOARD_HEIGHT + 34}
+                  textAnchor="middle"
+                  className={`font-mono text-[9.5px] font-semibold ${
+                    isVibrating ? 'fill-amber' : 'fill-text-muted'
+                  }`}
+                >
+                  {meta.noteLabel}
+                </text>
+              )}
             </g>
+          )
+        })}
+
+        {/* Optional Barre Span Capsule */}
+        {(() => {
+          const barreStrings = stringMetadata
+            .filter(
+              (m) =>
+                (chord.isBarre || chord.difficulty === 'Barre') &&
+                m.fretVal === 1 &&
+                (chord.fingers[m.stringIndex] ?? 0) === 1,
+            )
+            .map((m) => m.stringIndex)
+          if (barreStrings.length < 2) return null
+          const minStr = Math.min(...barreStrings)
+          const maxStr = Math.max(...barreStrings)
+          const fromX = stringX(minStr)
+          const toX = stringX(maxStr)
+          const y = fretY(0.5)
+          return (
+            <motion.rect
+              key={`barre-${chord.name}`}
+              initial={{ scaleX: 0.4, opacity: 0 }}
+              animate={{ scaleX: 1, opacity: 0.96 }}
+              transition={MOTION_SPRINGS.bouncyTap}
+              x={fromX - 11}
+              y={y - 10}
+              width={toX - fromX + 22}
+              height={20}
+              rx={10}
+              fill="var(--ms-amber)"
+              style={{ pointerEvents: 'none' }}
+            />
+          )
+        })()}
+
+        {/* Spring Pop-In Finger Dots */}
+        {stringMetadata.map((meta) => {
+          if (meta.fretVal <= 0) return null
+          const x = stringX(meta.stringIndex)
+          const y = fretY(meta.fretVal - 0.5)
+          const finger = chord.fingers[meta.stringIndex] ?? 0
+          const isVibrating = activeSet.has(meta.stringIndex)
+          return (
+            <motion.g
+              key={`dot-${chord.name}-${meta.stringIndex}-${meta.fretVal}`}
+              initial={{ scale: 0.2, opacity: 0 }}
+              animate={{
+                scale: isVibrating ? 1.15 : 1,
+                opacity: 1,
+              }}
+              transition={MOTION_SPRINGS.bouncyTap}
+              style={{ originX: `${x}px`, originY: `${y}px`, pointerEvents: 'none' }}
+            >
+              <circle
+                cx={x}
+                cy={y}
+                r={12.5}
+                fill="var(--ms-amber)"
+                stroke="#FFFFFF"
+                strokeOpacity={0.55}
+                strokeWidth={1.2}
+              />
+              {finger > 0 && (
+                <text
+                  x={x}
+                  y={y + 4}
+                  textAnchor="middle"
+                  className="fill-[#09090B] font-sans text-[11px] font-bold"
+                >
+                  {finger}
+                </text>
+              )}
+            </motion.g>
           )
         })}
       </svg>

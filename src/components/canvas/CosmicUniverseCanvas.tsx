@@ -2,26 +2,54 @@ import { useEffect, useRef } from 'react'
 import { useTheme } from '../../hooks/useTheme'
 
 interface CosmicUniverseCanvasProps {
-  className?: string
   interactive?: boolean
+  className?: string
 }
 
-interface Ripple {
+interface DustMote {
   x: number
   y: number
-  progress: number
-  maxRadius: number
+  vx: number
+  vy: number
+  radius: number
+  alpha: number
+  phase: number
+  hue: 'amber' | 'sky'
 }
 
-const MOTE_COUNT = 54
-const MAX_CONNECT_DIST = 128
+interface SoundRipple {
+  x: number
+  y: number
+  radius: number
+  maxRadius: number
+  alpha: number
+}
+
+interface MusicSpark {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  life: number
+  maxLife: number
+  glyph: '♪' | '♫'
+  size: number
+}
+
+interface TrailPoint {
+  x: number
+  y: number
+  age: number
+}
+
+const MUSICAL_GLYPHS: readonly ('♪' | '♫')[] = ['♪', '♫']
 
 export function CosmicUniverseCanvas({
-  className = '',
   interactive = true,
+  className = '',
 }: CosmicUniverseCanvasProps) {
-  const { isDark } = useTheme()
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const { isDark } = useTheme()
   const isDarkRef = useRef(isDark)
 
   useEffect(() => {
@@ -31,312 +59,382 @@ export function CosmicUniverseCanvas({
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-    const ctx = canvas.getContext('2d', { alpha: false })
+    const ctx = canvas.getContext('2d')
     if (!ctx) return
 
-    const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
-    let prefersReducedMotion = reducedMotionQuery.matches
+    const reducedMotion = Boolean(
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    )
 
-    // Pre-allocated typed arrays for zero per-frame GC churn
-    const mx = new Float32Array(MOTE_COUNT)
-    const my = new Float32Array(MOTE_COUNT)
-    const vx = new Float32Array(MOTE_COUNT)
-    const vy = new Float32Array(MOTE_COUNT)
-    const mr = new Float32Array(MOTE_COUNT)
-    const mPhase = new Float32Array(MOTE_COUNT)
-    const mTone = new Uint8Array(MOTE_COUNT)
+    let width = window.innerWidth
+    let height = window.innerHeight
+    let dpr = Math.min(window.devicePixelRatio || 1, 2)
+    let rafId = 0
+    let lastTime = performance.now()
+    let isPaused = document.hidden
 
-    for (let i = 0; i < MOTE_COUNT; i++) {
-      mx[i] = Math.random()
-      my[i] = Math.random()
-      vx[i] = (Math.random() - 0.5) * 0.012
-      vy[i] = -(0.005 + Math.random() * 0.012)
-      mr[i] = 1.1 + Math.random() * 2.1
-      mPhase[i] = Math.random() * Math.PI * 2
-      mTone[i] = i % 5 === 0 ? 1 : 0 // 20% warm white/zinc highlights, 80% analog amber
+    const pointer = {
+      x: width * 0.5,
+      y: height * 0.45,
+      active: false,
     }
 
-    const ripples: Ripple[] = []
-    let targetPointerX = 0.5
-    let targetPointerY = 0.42
-    let smoothPointerX = 0.5
-    let smoothPointerY = 0.42
-    let pointerActive = false
+    const ripples: SoundRipple[] = []
+    const sparks: MusicSpark[] = []
+    const trail: TrailPoint[] = []
 
-    let width = 0
-    let height = 0
-    let dpr = 1
+    const computeMoteCount = (w: number, h: number) => {
+      if (reducedMotion) return 20
+      return Math.min(68, Math.max(28, Math.floor((w * h) / 28000)))
+    }
 
-    const updateSize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 2)
+    let motes: DustMote[] = []
+
+    const initMotes = () => {
+      const count = computeMoteCount(width, height)
+      motes = Array.from({ length: count }, (_, idx) => ({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        vx: (Math.random() - 0.5) * 0.28,
+        vy: (Math.random() - 0.5) * 0.24 - 0.04,
+        radius: 1.1 + Math.random() * 2.1,
+        alpha: 0.25 + Math.random() * 0.5,
+        phase: Math.random() * Math.PI * 2,
+        hue: idx % 5 === 0 ? 'sky' : 'amber',
+      }))
+    }
+
+    const resize = () => {
       width = window.innerWidth
       height = window.innerHeight
-      canvas.width = Math.max(1, Math.floor(width * dpr))
-      canvas.height = Math.max(1, Math.floor(height * dpr))
+      dpr = Math.min(window.devicePixelRatio || 1, 2)
+      canvas.width = Math.floor(width * dpr)
+      canvas.height = Math.floor(height * dpr)
       canvas.style.width = `${width}px`
       canvas.style.height = `${height}px`
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      if (motes.length === 0) {
+        initMotes()
+      }
     }
 
-    updateSize()
+    resize()
+    initMotes()
 
-    const handlePointerMove = (e: PointerEvent) => {
-      if (!interactive || width <= 0 || height <= 0) return
-      targetPointerX = Math.max(0, Math.min(1, e.clientX / width))
-      targetPointerY = Math.max(0, Math.min(1, e.clientY / height))
-      pointerActive = true
+    const spawnTapBurst = (x: number, y: number) => {
+      ripples.push(
+        { x, y, radius: 10, maxRadius: 195, alpha: 0.52 },
+        { x, y, radius: 2, maxRadius: 120, alpha: 0.36 },
+      )
+
+      for (let i = 0; i < 4; i++) {
+        const angle = (Math.PI * 2 * i) / 4 + Math.random() * 0.7
+        const speed = 1.2 + Math.random() * 1.6
+        sparks.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 1.1,
+          life: 0,
+          maxLife: 48 + Math.random() * 18,
+          glyph: MUSICAL_GLYPHS[i % MUSICAL_GLYPHS.length],
+          size: 13 + Math.random() * 5,
+        })
+      }
+
+      // Gentle radial repulsion on nearby dust motes
+      for (const mote of motes) {
+        const dx = mote.x - x
+        const dy = mote.y - y
+        const dist = Math.hypot(dx, dy)
+        if (dist > 1 && dist < 170) {
+          const force = ((170 - dist) / 170) * 1.4
+          mote.vx += (dx / dist) * force
+          mote.vy += (dy / dist) * force
+        }
+      }
+
+      if (ripples.length > 10) ripples.splice(0, ripples.length - 10)
+      if (sparks.length > 24) sparks.splice(0, sparks.length - 24)
     }
 
-    const handlePointerDown = (e: PointerEvent) => {
-      if (!interactive || prefersReducedMotion || width <= 0 || height <= 0) return
-      const nx = Math.max(0, Math.min(1, e.clientX / width))
-      const ny = Math.max(0, Math.min(1, e.clientY / height))
-      targetPointerX = nx
-      targetPointerY = ny
-      pointerActive = true
-      if (ripples.length >= 4) ripples.shift()
-      ripples.push({
-        x: nx,
-        y: ny,
-        progress: 0,
-        maxRadius: Math.min(width, height) * 0.42,
-      })
+    const onPointerMove = (e: PointerEvent) => {
+      if (!interactive) return
+      pointer.x = e.clientX
+      pointer.y = e.clientY
+      pointer.active = true
+      trail.push({ x: e.clientX, y: e.clientY, age: 0 })
+      if (trail.length > 18) trail.shift()
     }
 
-    let rafId: number | null = null
-    let lastTimeMs = performance.now()
-    let elapsedSec = 0
+    const onPointerDown = (e: PointerEvent) => {
+      if (!interactive) return
+      pointer.x = e.clientX
+      pointer.y = e.clientY
+      pointer.active = true
+      if (!reducedMotion) {
+        spawnTapBurst(e.clientX, e.clientY)
+      }
+    }
 
-    const drawFrame = (nowMs: number) => {
+    const onPointerLeave = () => {
+      pointer.active = false
+    }
+
+    const drawStaticBackdrop = () => {
       const dark = isDarkRef.current
-      const dt = prefersReducedMotion
-        ? 0
-        : Math.min(0.05, Math.max(0, (nowMs - lastTimeMs) / 1000))
-      lastTimeMs = nowMs
-      elapsedSec += dt
+      ctx.clearRect(0, 0, width, height)
 
-      // Smooth spring-like pointer easing
-      const ease = prefersReducedMotion ? 1 : 1 - Math.exp(-dt * 5.5)
-      smoothPointerX += (targetPointerX - smoothPointerX) * ease
-      smoothPointerY += (targetPointerY - smoothPointerY) * ease
-
-      const parallaxX = (smoothPointerX - 0.5) * width * 0.04
-      const parallaxY = (smoothPointerY - 0.5) * height * 0.03
-
-      // 1. Base Studio Backdrop (#09090B Obsidian or Light Alabaster)
-      ctx.fillStyle = dark ? '#09090B' : '#F8F9FA'
-      ctx.fillRect(0, 0, width, height)
-
-      // 2. Warm Analog Amber Top Spotlight + Secondary Studio Glow
-      const spotlightCenterX = width * 0.5 + parallaxX * 0.7
-      const spotlightCenterY = height * 0.06 + parallaxY * 0.5
-      const spotlightR = Math.max(width, height) * 0.72
-      const topGlow = ctx.createRadialGradient(
-        spotlightCenterX,
-        spotlightCenterY,
-        0,
-        spotlightCenterX,
-        spotlightCenterY,
-        spotlightR,
+      // Subtle atmospheric gradient wash
+      const grad = ctx.createRadialGradient(
+        width * 0.55,
+        height * 0.25,
+        40,
+        width * 0.5,
+        height * 0.5,
+        Math.max(width, height) * 0.78,
       )
       if (dark) {
-        topGlow.addColorStop(0, 'rgba(245, 158, 11, 0.14)')
-        topGlow.addColorStop(0.35, 'rgba(41, 29, 10, 0.28)')
-        topGlow.addColorStop(1, 'rgba(9, 9, 11, 0)')
+        grad.addColorStop(0, 'rgba(245, 158, 11, 0.08)')
+        grad.addColorStop(0.55, 'rgba(56, 189, 248, 0.03)')
+        grad.addColorStop(1, 'rgba(9, 9, 11, 0)')
       } else {
-        topGlow.addColorStop(0, 'rgba(245, 158, 11, 0.18)')
-        topGlow.addColorStop(0.42, 'rgba(255, 243, 214, 0.55)')
-        topGlow.addColorStop(1, 'rgba(248, 249, 250, 0)')
+        grad.addColorStop(0, 'rgba(217, 119, 6, 0.09)')
+        grad.addColorStop(0.5, 'rgba(56, 189, 248, 0.06)')
+        grad.addColorStop(1, 'rgba(247, 242, 231, 0)')
       }
-      ctx.fillStyle = topGlow
+      ctx.fillStyle = grad
       ctx.fillRect(0, 0, width, height)
+    }
 
-      // Subtle ambient lower-right counterbalance glow
-      const subGlowX = width * 0.82 - parallaxX * 0.5
-      const subGlowY = height * 0.78 - parallaxY * 0.5
-      const subGlowR = Math.max(width, height) * 0.45
-      const subGlow = ctx.createRadialGradient(subGlowX, subGlowY, 0, subGlowX, subGlowY, subGlowR)
-      if (dark) {
-        subGlow.addColorStop(0, 'rgba(245, 158, 11, 0.05)')
-        subGlow.addColorStop(1, 'rgba(9, 9, 11, 0)')
-      } else {
-        subGlow.addColorStop(0, 'rgba(217, 119, 6, 0.07)')
-        subGlow.addColorStop(1, 'rgba(248, 249, 250, 0)')
-      }
-      ctx.fillStyle = subGlow
-      ctx.fillRect(0, 0, width, height)
+    const renderFrame = (now: number) => {
+      if (isPaused) return
 
-      // 3. Gentle Harmonic Wave Ripples (background resonance strings)
-      const waveCount = 3
-      for (let wIdx = 0; wIdx < waveCount; wIdx++) {
+      const rawDt = now - lastTime
+      lastTime = now
+      const dtScale = Math.min(2.2, Math.max(0.4, rawDt / 16.67))
+      const dark = isDarkRef.current
+
+      drawStaticBackdrop()
+
+      // Soft harmonic sine waves across viewport
+      const waveCount = 2
+      for (let w = 0; w < waveCount; w++) {
         ctx.beginPath()
-        const baseY = height * (0.28 + wIdx * 0.24) + parallaxY * (0.3 + wIdx * 0.15)
-        const amp = (14 + wIdx * 6) * (pointerActive ? 1.15 : 1)
-        const freq = 0.0042 + wIdx * 0.0014
-        const speed = 0.65 + wIdx * 0.22
-        const steps = Math.max(24, Math.floor(width / 28))
-
-        for (let s = 0; s <= steps; s++) {
-          const px = (s / steps) * width
-          const py =
+        const baseY = height * (0.34 + w * 0.34)
+        const amp = 18 + w * 10
+        const speed = now * (0.00045 + w * 0.00018)
+        for (let x = 0; x <= width; x += 36) {
+          const y =
             baseY +
-            Math.sin(px * freq + elapsedSec * speed + wIdx * 1.4) * amp +
-            Math.cos(px * freq * 0.5 - elapsedSec * 0.4) * (amp * 0.4)
-          if (s === 0) ctx.moveTo(px, py)
-          else ctx.lineTo(px, py)
+            Math.sin(x * 0.0042 + speed) * amp +
+            Math.cos(x * 0.0021 - speed * 0.7) * 9
+          if (x === 0) ctx.moveTo(x, y)
+          else ctx.lineTo(x, y)
         }
-
         ctx.strokeStyle = dark
-          ? `rgba(245, 158, 11, ${0.06 - wIdx * 0.012})`
-          : `rgba(217, 119, 6, ${0.08 - wIdx * 0.015})`
-        ctx.lineWidth = 1.2
+          ? w === 0
+            ? 'rgba(245, 158, 11, 0.06)'
+            : 'rgba(56, 189, 248, 0.045)'
+          : w === 0
+            ? 'rgba(217, 119, 6, 0.08)'
+            : 'rgba(14, 165, 233, 0.06)'
+        ctx.lineWidth = 1.25
         ctx.stroke()
       }
 
-      // 4. Drifting Golden-Amber Dust Motes & Constellation Links
-      for (let i = 0; i < MOTE_COUNT; i++) {
-        if (!prefersReducedMotion) {
-          mx[i] = (mx[i] + vx[i] * dt + 1) % 1
-          my[i] = (my[i] + vy[i] * dt + 1) % 1
+      // Trailing harmonic ribbon behind cursor/touch
+      if (interactive && trail.length > 2) {
+        for (let i = 0; i < trail.length - 1; i++) {
+          const p1 = trail[i]
+          const p2 = trail[i + 1]
+          p1.age += dtScale
+          const progress = i / trail.length
+          const alpha = Math.max(0, (1 - p1.age / 24) * progress * 0.36)
+          if (alpha <= 0.01) continue
+          ctx.beginPath()
+          ctx.moveTo(p1.x, p1.y)
+          ctx.lineTo(p2.x, p2.y)
+          ctx.strokeStyle = dark
+            ? `rgba(251, 191, 36, ${alpha.toFixed(3)})`
+            : `rgba(217, 119, 6, ${(alpha * 0.9).toFixed(3)})`
+          ctx.lineWidth = 1.2 + progress * 2.2
+          ctx.lineCap = 'round'
+          ctx.stroke()
+        }
+        while (trail.length > 0 && trail[0].age > 24) {
+          trail.shift()
         }
       }
 
-      // Faint constellation connections
-      ctx.lineWidth = 0.8
-      for (let i = 0; i < MOTE_COUNT; i++) {
-        const x1 = mx[i] * width + parallaxX * (0.35 + (i % 3) * 0.2)
-        const y1 = my[i] * height + parallaxY * (0.35 + (i % 3) * 0.2)
+      // Update & draw dust motes with gravity-well attraction toward pointer
+      const linkDist = 115
+      for (let i = 0; i < motes.length; i++) {
+        const m = motes[i]
+        m.phase += 0.018 * dtScale
 
-        for (let j = i + 1; j < MOTE_COUNT; j++) {
-          const x2 = mx[j] * width + parallaxX * (0.35 + (j % 3) * 0.2)
-          const y2 = my[j] * height + parallaxY * (0.35 + (j % 3) * 0.2)
-          const dx = x1 - x2
-          const dy = y1 - y2
-          const distSq = dx * dx + dy * dy
+        if (!reducedMotion) {
+          if (interactive && pointer.active) {
+            const dx = pointer.x - m.x
+            const dy = pointer.y - m.y
+            const dist = Math.hypot(dx, dy)
+            if (dist > 28 && dist < 210) {
+              const pull = ((210 - dist) / 210) * 0.032 * dtScale
+              m.vx += (dx / dist) * pull
+              m.vy += (dy / dist) * pull
+            }
+          }
 
-          if (distSq < MAX_CONNECT_DIST * MAX_CONNECT_DIST) {
-            const dist = Math.sqrt(distSq)
-            const lineAlpha = (1 - dist / MAX_CONNECT_DIST) * (dark ? 0.14 : 0.1)
-            ctx.strokeStyle = dark
-              ? `rgba(245, 158, 11, ${lineAlpha.toFixed(3)})`
-              : `rgba(180, 83, 9, ${lineAlpha.toFixed(3)})`
+          // Velocity damping toward calm ambient drift
+          m.vx *= 0.985
+          m.vy *= 0.985
+          if (Math.abs(m.vx) < 0.08) m.vx += Math.cos(m.phase) * 0.004
+          if (Math.abs(m.vy) < 0.08) m.vy += Math.sin(m.phase) * 0.004
+
+          m.x += m.vx * dtScale
+          m.y += m.vy * dtScale
+
+          if (m.x < -20) m.x = width + 20
+          else if (m.x > width + 20) m.x = -20
+          if (m.y < -20) m.y = height + 20
+          else if (m.y > height + 20) m.y = -20
+        }
+
+        const pulseAlpha =
+          m.alpha * (0.72 + 0.28 * Math.sin(m.phase))
+        ctx.beginPath()
+        ctx.arc(m.x, m.y, m.radius, 0, Math.PI * 2)
+        if (m.hue === 'amber') {
+          ctx.fillStyle = dark
+            ? `rgba(245, 158, 11, ${pulseAlpha.toFixed(3)})`
+            : `rgba(217, 119, 6, ${(pulseAlpha * 0.85).toFixed(3)})`
+        } else {
+          ctx.fillStyle = dark
+            ? `rgba(56, 189, 248, ${(pulseAlpha * 0.78).toFixed(3)})`
+            : `rgba(14, 165, 233, ${(pulseAlpha * 0.65).toFixed(3)})`
+        }
+        ctx.fill()
+
+        // Connect neighboring constellation threads
+        for (let j = i + 1; j < motes.length; j++) {
+          const other = motes[j]
+          const dx = m.x - other.x
+          const dy = m.y - other.y
+          const d2 = dx * dx + dy * dy
+          if (d2 < linkDist * linkDist) {
+            const strength = 1 - Math.sqrt(d2) / linkDist
             ctx.beginPath()
-            ctx.moveTo(x1, y1)
-            ctx.lineTo(x2, y2)
+            ctx.moveTo(m.x, m.y)
+            ctx.lineTo(other.x, other.y)
+            ctx.strokeStyle = dark
+              ? `rgba(245, 158, 11, ${(strength * 0.14).toFixed(3)})`
+              : `rgba(217, 119, 6, ${(strength * 0.12).toFixed(3)})`
+            ctx.lineWidth = 0.8
+            ctx.stroke()
+          }
+        }
+
+        // Dynamic gravity web line to cursor
+        if (interactive && pointer.active) {
+          const pdx = m.x - pointer.x
+          const pdy = m.y - pointer.y
+          const pDist = Math.hypot(pdx, pdy)
+          if (pDist < 155) {
+            const strength = 1 - pDist / 155
+            ctx.beginPath()
+            ctx.moveTo(m.x, m.y)
+            ctx.lineTo(pointer.x, pointer.y)
+            ctx.strokeStyle = dark
+              ? `rgba(251, 191, 36, ${(strength * 0.24).toFixed(3)})`
+              : `rgba(14, 165, 233, ${(strength * 0.2).toFixed(3)})`
+            ctx.lineWidth = 0.9
             ctx.stroke()
           }
         }
       }
 
-      // Dust motes
-      for (let i = 0; i < MOTE_COUNT; i++) {
-        const px = mx[i] * width + parallaxX * (0.35 + (i % 3) * 0.2)
-        const py = my[i] * height + parallaxY * (0.35 + (i % 3) * 0.2)
-        const twinkle = prefersReducedMotion
-          ? 0.7
-          : 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(elapsedSec * 1.8 + mPhase[i]))
-
-        if (mTone[i] === 1) {
-          ctx.fillStyle = dark
-            ? `rgba(250, 250, 250, ${(0.38 * twinkle).toFixed(3)})`
-            : `rgba(82, 82, 91, ${(0.24 * twinkle).toFixed(3)})`
-        } else {
-          ctx.fillStyle = dark
-            ? `rgba(245, 158, 11, ${(0.58 * twinkle).toFixed(3)})`
-            : `rgba(217, 119, 6, ${(0.42 * twinkle).toFixed(3)})`
-        }
-
-        ctx.beginPath()
-        ctx.arc(px, py, mr[i], 0, Math.PI * 2)
-        ctx.fill()
-      }
-
-      // 5. Interactive Harmonic Tap Ripples
+      // Concentric soundwave ripples
       for (let r = ripples.length - 1; r >= 0; r--) {
-        const ripple = ripples[r]
-        ripple.progress += dt * 1.15
-        if (ripple.progress >= 1) {
+        const rip = ripples[r]
+        rip.radius += 3.2 * dtScale
+        const progress = rip.radius / rip.maxRadius
+        const alpha = Math.max(0, rip.alpha * (1 - progress))
+        if (progress >= 1 || alpha <= 0.01) {
           ripples.splice(r, 1)
           continue
         }
-        const eased = 1 - Math.pow(1 - ripple.progress, 3)
-        const radius = 14 + eased * ripple.maxRadius
-        const alpha = (1 - ripple.progress) * (dark ? 0.38 : 0.26)
-        ctx.strokeStyle = dark
-          ? `rgba(245, 158, 11, ${alpha.toFixed(3)})`
-          : `rgba(217, 119, 6, ${alpha.toFixed(3)})`
-        ctx.lineWidth = 1.6 * (1 - ripple.progress * 0.5)
         ctx.beginPath()
-        ctx.arc(ripple.x * width, ripple.y * height, radius, 0, Math.PI * 2)
+        ctx.arc(rip.x, rip.y, rip.radius, 0, Math.PI * 2)
+        ctx.strokeStyle = dark
+          ? `rgba(251, 191, 36, ${alpha.toFixed(3)})`
+          : `rgba(217, 119, 6, ${(alpha * 0.95).toFixed(3)})`
+        ctx.lineWidth = 1.6 * (1 - progress * 0.5)
         ctx.stroke()
       }
 
-      if (!prefersReducedMotion && !document.hidden) {
-        rafId = requestAnimationFrame(drawFrame)
-      } else {
-        rafId = null
+      // Floating musical sparks
+      for (let s = sparks.length - 1; s >= 0; s--) {
+        const sp = sparks[s]
+        sp.life += dtScale
+        sp.x += sp.vx * dtScale
+        sp.y += sp.vy * dtScale
+        sp.vy -= 0.015 * dtScale
+        sp.vx *= 0.98
+        const ratio = 1 - sp.life / sp.maxLife
+        if (ratio <= 0.02) {
+          sparks.splice(s, 1)
+          continue
+        }
+        ctx.save()
+        ctx.font = `600 ${Math.round(sp.size)}px system-ui, -apple-system, sans-serif`
+        ctx.fillStyle = dark
+          ? `rgba(251, 191, 36, ${(ratio * 0.85).toFixed(3)})`
+          : `rgba(217, 119, 6, ${(ratio * 0.85).toFixed(3)})`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(sp.glyph, sp.x, sp.y)
+        ctx.restore()
+      }
+
+      if (!reducedMotion) {
+        rafId = window.requestAnimationFrame(renderFrame)
       }
     }
 
-    const startLoop = () => {
-      if (rafId !== null) return
-      lastTimeMs = performance.now()
-      rafId = requestAnimationFrame(drawFrame)
-    }
-
-    const stopLoop = () => {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId)
-        rafId = null
+    const onVisibilityChange = () => {
+      isPaused = document.hidden
+      if (!isPaused && !reducedMotion) {
+        lastTime = performance.now()
+        window.cancelAnimationFrame(rafId)
+        rafId = window.requestAnimationFrame(renderFrame)
+      } else if (isPaused) {
+        window.cancelAnimationFrame(rafId)
       }
     }
 
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        stopLoop()
-      } else if (!prefersReducedMotion) {
-        startLoop()
-      } else {
-        drawFrame(performance.now())
-      }
+    window.addEventListener('resize', resize)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    if (interactive) {
+      window.addEventListener('pointermove', onPointerMove, { passive: true })
+      window.addEventListener('pointerdown', onPointerDown, { passive: true })
+      window.addEventListener('pointerleave', onPointerLeave)
     }
 
-    const handleReducedMotionChange = (e: MediaQueryListEvent) => {
-      prefersReducedMotion = e.matches
-      if (prefersReducedMotion) {
-        stopLoop()
-        drawFrame(performance.now())
-      } else if (!document.hidden) {
-        startLoop()
-      }
-    }
-
-    const handleResize = () => {
-      updateSize()
-      if (prefersReducedMotion || document.hidden) {
-        drawFrame(performance.now())
-      }
-    }
-
-    window.addEventListener('resize', handleResize, { passive: true })
-    window.addEventListener('pointermove', handlePointerMove, { passive: true })
-    window.addEventListener('pointerdown', handlePointerDown, { passive: true })
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-    reducedMotionQuery.addEventListener('change', handleReducedMotionChange)
-
-    if (prefersReducedMotion) {
-      drawFrame(performance.now())
-    } else if (!document.hidden) {
-      startLoop()
+    if (reducedMotion) {
+      renderFrame(performance.now())
+    } else if (!isPaused) {
+      rafId = window.requestAnimationFrame(renderFrame)
     }
 
     return () => {
-      stopLoop()
-      window.removeEventListener('resize', handleResize)
-      window.removeEventListener('pointermove', handlePointerMove)
-      window.removeEventListener('pointerdown', handlePointerDown)
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
-      reducedMotionQuery.removeEventListener('change', handleReducedMotionChange)
+      window.cancelAnimationFrame(rafId)
+      window.removeEventListener('resize', resize)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      if (interactive) {
+        window.removeEventListener('pointermove', onPointerMove)
+        window.removeEventListener('pointerdown', onPointerDown)
+        window.removeEventListener('pointerleave', onPointerLeave)
+      }
     }
   }, [interactive])
 
@@ -344,8 +442,7 @@ export function CosmicUniverseCanvas({
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className={`pointer-events-none fixed inset-0 z-0 ${className}`}
+      className={`pointer-events-none fixed inset-0 z-0 h-full w-full ${className}`}
     />
   )
 }
-
