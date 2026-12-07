@@ -271,7 +271,7 @@ export function TunaAiPage() {
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                 activeModel.status === 'Offline'
                   ? 'bg-emerald-500/15 text-emerald-500'
-                  : 'bg-sky-500/15 text-sky-500'
+                  : 'bg-amber/15 text-amber'
               }`}
             >
               {activeModel.status === 'Offline' ? (
@@ -504,7 +504,7 @@ export function TunaAiPage() {
                       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                         meta.status === 'Offline'
                           ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
-                          : 'bg-sky-500/15 text-sky-500 border border-sky-500/30'
+                          : 'bg-amber/15 text-amber border border-amber/30'
                       }`}
                     >
                       {meta.status === 'Offline' ? (

@@ -149,18 +149,18 @@ function drawMotif(
   const strokeColor =
     motif.hue === 'amber'
       ? dark
-        ? '#E59A3C'
+        ? '#E4E4E7'
         : '#B45309'
       : dark
-        ? '#7D96FF'
+        ? '#A1A1AA'
         : '#3B82F6'
   const fillColor =
     motif.hue === 'amber'
       ? dark
-        ? 'rgba(229, 154, 60, 0.10)'
+        ? 'rgba(255, 255, 255, 0.06)'
         : 'rgba(217, 119, 6, 0.10)'
       : dark
-        ? 'rgba(91, 124, 250, 0.10)'
+        ? 'rgba(255, 255, 255, 0.04)'
         : 'rgba(59, 130, 246, 0.08)'
 
   ctx.save()
@@ -398,9 +398,9 @@ export function CosmicUniverseCanvas({
         Math.max(width, height) * 0.85,
       )
       if (dark) {
-        grad.addColorStop(0, 'rgba(91, 124, 250, 0.055)')
-        grad.addColorStop(0.55, 'rgba(14, 16, 21, 0.03)')
-        grad.addColorStop(1, 'rgba(5, 6, 9, 0)')
+        grad.addColorStop(0, 'rgba(255, 255, 255, 0.035)')
+        grad.addColorStop(0.55, 'rgba(18, 18, 22, 0.02)')
+        grad.addColorStop(1, 'rgba(9, 9, 11, 0)')
       } else {
         grad.addColorStop(0, 'rgba(217, 119, 6, 0.065)')
         grad.addColorStop(0.5, 'rgba(91, 124, 250, 0.04)')
@@ -436,8 +436,8 @@ export function CosmicUniverseCanvas({
         }
         ctx.strokeStyle = dark
           ? w === 1
-            ? 'rgba(91, 124, 250, 0.06)'
-            : 'rgba(229, 154, 60, 0.05)'
+            ? 'rgba(255, 255, 255, 0.06)'
+            : 'rgba(212, 212, 216, 0.045)'
           : w === 1
             ? 'rgba(91, 124, 250, 0.075)'
             : 'rgba(217, 119, 6, 0.07)'
@@ -496,7 +496,7 @@ export function CosmicUniverseCanvas({
           ctx.moveTo(p1.x, p1.y)
           ctx.lineTo(p2.x, p2.y)
           ctx.strokeStyle = dark
-            ? `rgba(229, 154, 60, ${Math.min(0.58, alpha).toFixed(3)})`
+            ? `rgba(250, 250, 250, ${Math.min(0.52, alpha).toFixed(3)})`
             : `rgba(217, 119, 6, ${Math.min(0.48, alpha * 0.85).toFixed(3)})`
           ctx.lineWidth = (1.1 + progress * 2.1) * (0.85 + velocityGlow * 0.22)
           ctx.lineCap = 'round'
@@ -506,7 +506,7 @@ export function CosmicUniverseCanvas({
           ctx.moveTo(p1.x + Math.sin(i * 0.6) * 4, p1.y - 3)
           ctx.lineTo(p2.x + Math.sin((i + 1) * 0.6) * 4, p2.y - 3)
           ctx.strokeStyle = dark
-            ? `rgba(91, 124, 250, ${(alpha * 0.45).toFixed(3)})`
+            ? `rgba(161, 161, 170, ${(alpha * 0.42).toFixed(3)})`
             : `rgba(59, 130, 246, ${(alpha * 0.35).toFixed(3)})`
           ctx.lineWidth = 0.85 + progress
           ctx.lineCap = 'round'
@@ -551,15 +551,15 @@ export function CosmicUniverseCanvas({
         ctx.arc(m.x, m.y, m.radius, 0, Math.PI * 2)
         if (m.hue === 'amber') {
           ctx.fillStyle = dark
-            ? `rgba(229, 154, 60, ${pulseAlpha.toFixed(3)})`
+            ? `rgba(250, 250, 250, ${(pulseAlpha * 0.82).toFixed(3)})`
             : `rgba(217, 119, 6, ${(pulseAlpha * 0.85).toFixed(3)})`
         } else if (m.hue === 'emerald') {
           ctx.fillStyle = dark
-            ? `rgba(52, 199, 138, ${(pulseAlpha * 0.72).toFixed(3)})`
+            ? `rgba(212, 212, 216, ${(pulseAlpha * 0.72).toFixed(3)})`
             : `rgba(22, 163, 74, ${(pulseAlpha * 0.58).toFixed(3)})`
         } else {
           ctx.fillStyle = dark
-            ? `rgba(91, 124, 250, ${(pulseAlpha * 0.72).toFixed(3)})`
+            ? `rgba(161, 161, 170, ${(pulseAlpha * 0.65).toFixed(3)})`
             : `rgba(59, 130, 246, ${(pulseAlpha * 0.55).toFixed(3)})`
         }
         ctx.fill()
@@ -575,7 +575,7 @@ export function CosmicUniverseCanvas({
             ctx.moveTo(m.x, m.y)
             ctx.lineTo(other.x, other.y)
             ctx.strokeStyle = dark
-              ? `rgba(229, 154, 60, ${(strength * 0.11).toFixed(3)})`
+              ? `rgba(255, 255, 255, ${(strength * 0.11).toFixed(3)})`
               : `rgba(217, 119, 6, ${(strength * 0.1).toFixed(3)})`
             ctx.lineWidth = 0.75
             ctx.stroke()
@@ -597,15 +597,15 @@ export function CosmicUniverseCanvas({
         ctx.arc(rip.x, rip.y, rip.radius, 0, Math.PI * 2)
         if (rip.tone === 'amber') {
           ctx.strokeStyle = dark
-            ? `rgba(229, 154, 60, ${alpha.toFixed(3)})`
+            ? `rgba(250, 250, 250, ${alpha.toFixed(3)})`
             : `rgba(217, 119, 6, ${alpha.toFixed(3)})`
         } else if (rip.tone === 'emerald') {
           ctx.strokeStyle = dark
-            ? `rgba(52, 199, 138, ${alpha.toFixed(3)})`
+            ? `rgba(212, 212, 216, ${alpha.toFixed(3)})`
             : `rgba(22, 163, 74, ${alpha.toFixed(3)})`
         } else {
           ctx.strokeStyle = dark
-            ? `rgba(91, 124, 250, ${alpha.toFixed(3)})`
+            ? `rgba(161, 161, 170, ${alpha.toFixed(3)})`
             : `rgba(59, 130, 246, ${alpha.toFixed(3)})`
         }
         ctx.lineWidth = 1.65 * (1 - progress * 0.5)
@@ -628,7 +628,7 @@ export function CosmicUniverseCanvas({
         ctx.save()
         ctx.font = `600 ${Math.round(sp.size)}px system-ui, -apple-system, sans-serif`
         ctx.fillStyle = dark
-          ? `rgba(229, 154, 60, ${(ratio * 0.86).toFixed(3)})`
+          ? `rgba(250, 250, 250, ${(ratio * 0.85).toFixed(3)})`
           : `rgba(217, 119, 6, ${(ratio * 0.85).toFixed(3)})`
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'

@@ -143,7 +143,7 @@ export function AuthPage() {
   return (
     <div
       className={`relative min-h-[100dvh] flex flex-col justify-between overflow-x-hidden transition-colors duration-500 ${
-        isDark ? 'bg-[#0B0D12] text-[#F4F1EA]' : 'bg-[#F8F6F1] text-[#14171F]'
+        isDark ? 'bg-[#09090B] text-[#FAFAFA]' : 'bg-[#F8F6F1] text-[#14171F]'
       }`}
     >
       {/* 70%-Transparent Interactive Guitar & Music Canvas */}
@@ -174,7 +174,7 @@ export function AuthPage() {
             className="pointer-events-none absolute -inset-4 rounded-[40px] blur-2xl opacity-75"
             style={{
               background: isDark
-                ? 'radial-gradient(circle at 25% 20%, rgba(99, 125, 255, 0.16), transparent 55%), radial-gradient(circle at 80% 85%, rgba(229, 154, 60, 0.16), transparent 55%)'
+                ? 'radial-gradient(circle at 25% 20%, rgba(255, 255, 255, 0.08), transparent 55%), radial-gradient(circle at 80% 85%, rgba(255, 255, 255, 0.05), transparent 55%)'
                 : 'radial-gradient(circle at 25% 20%, rgba(217, 119, 6, 0.15), transparent 55%), radial-gradient(circle at 80% 85%, rgba(56, 189, 248, 0.18), transparent 55%)',
             }}
           />
@@ -195,7 +195,7 @@ export function AuthPage() {
               style={{
                 opacity: sheen.active ? 1 : 0,
                 background: isDark
-                  ? `radial-gradient(280px circle at ${sheen.x}% ${sheen.y}%, rgba(255, 248, 235, 0.08), transparent 70%)`
+                  ? `radial-gradient(280px circle at ${sheen.x}% ${sheen.y}%, rgba(255, 255, 255, 0.09), transparent 70%)`
                   : `radial-gradient(280px circle at ${sheen.x}% ${sheen.y}%, rgba(255, 255, 255, 0.55), transparent 70%)`,
               }}
             />
@@ -219,7 +219,7 @@ export function AuthPage() {
                     y: { duration: 3.4, repeat: Infinity, ease: 'easeInOut' },
                     rotate: { duration: 4.2, repeat: Infinity, ease: 'easeInOut' },
                   }}
-                  className="h-[68px] w-[68px] object-contain select-none drop-shadow-[0_12px_24px_rgba(229,154,60,0.36)]"
+                  className="h-[68px] w-[68px] object-contain select-none drop-shadow-[0_12px_24px_rgba(255,255,255,0.16)]"
                 />
 
                 <h1 className="mt-2 font-display text-2xl font-extrabold tracking-tight">
@@ -240,7 +240,7 @@ export function AuthPage() {
                         className={`relative rounded-xl py-2 text-xs font-bold transition-colors cursor-pointer ${
                           active
                             ? isDark
-                              ? 'text-[#0B0D12]'
+                              ? 'text-[#09090B]'
                               : 'text-white'
                             : 'text-text-secondary hover:text-text-primary'
                         }`}
@@ -250,7 +250,7 @@ export function AuthPage() {
                             layoutId="auth-mode-capsule"
                             transition={MOTION_SPRINGS.liquidDock}
                             className={`absolute inset-0 rounded-xl shadow-sm ${
-                              isDark ? 'bg-[#E59A3C]' : 'bg-[#14171F]'
+                              isDark ? 'bg-[#F59E0B]' : 'bg-[#14171F]'
                             }`}
                           />
                         )}
@@ -392,7 +392,7 @@ export function AuthPage() {
                   transition={MOTION_SPRINGS.bouncyTap}
                   className={`w-full inline-flex items-center justify-center gap-2 rounded-2xl py-2.5 text-sm font-bold shadow-md transition cursor-pointer disabled:opacity-60 ${
                     isDark
-                      ? 'bg-[#E59A3C] text-[#0B0D12] hover:brightness-105'
+                      ? 'bg-[#F59E0B] text-[#09090B] hover:brightness-105'
                       : 'bg-[#14171F] text-white hover:brightness-110'
                   }`}
                 >

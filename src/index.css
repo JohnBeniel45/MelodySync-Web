@@ -7,10 +7,10 @@
 :root,
 [data-theme="light"] {
   --ms-canvas: #f9f7f2;
-  --ms-surface: rgba(255, 255, 255, 0.76);
+  --ms-surface: rgba(255, 255, 255, 0.62);
   --ms-surface-solid: #ffffff;
-  --ms-surface-elevated: rgba(247, 244, 237, 0.78);
-  --ms-surface-pressed: #ebe6db;
+  --ms-surface-elevated: rgba(255, 255, 255, 0.66);
+  --ms-surface-pressed: rgba(255, 255, 255, 0.88);
   --ms-text-primary: #16181d;
   --ms-text-secondary: #525866;
   --ms-text-muted: #767d8c;
@@ -23,49 +23,49 @@
   --ms-cta-bg: #16181d;
   --ms-cta-text: #ffffff;
 
-  --ms-rim: rgba(22, 24, 29, 0.10);
-  --ms-specular-top: rgba(255, 255, 255, 0.94);
-  --ms-specular-bottom: rgba(22, 24, 29, 0.05);
-  --ms-chromatic-edge: rgba(91, 124, 250, 0.16);
-  --ms-spotlight: rgba(255, 244, 214, 0.65);
+  --ms-rim: rgba(15, 23, 42, 0.06);
+  --ms-specular-top: rgba(255, 255, 255, 0.95);
+  --ms-specular-bottom: transparent;
+  --ms-chromatic-edge: rgba(255, 255, 255, 0.75);
+  --ms-spotlight: rgba(255, 244, 214, 0.55);
 
-  --ms-dock-top: rgba(255, 255, 255, 0.80);
-  --ms-dock-bottom: rgba(246, 243, 236, 0.74);
+  --ms-dock-top: rgba(255, 255, 255, 0.72);
+  --ms-dock-bottom: rgba(255, 255, 255, 0.62);
   --ms-dock-capsule-top: rgba(255, 255, 255, 0.96);
-  --ms-dock-capsule-bottom: rgba(242, 239, 231, 0.88);
-  --ms-dock-shadow: 0 14px 36px rgba(15, 23, 42, 0.10);
+  --ms-dock-capsule-bottom: rgba(248, 250, 252, 0.88);
+  --ms-dock-shadow: 0 10px 30px -8px rgba(15, 23, 42, 0.06), 0 2px 8px -2px rgba(15, 23, 42, 0.03);
 }
 
 [data-theme="dark"],
 .dark {
-  --ms-canvas: #0e1015;
-  --ms-surface: rgba(24, 27, 35, 0.72);
-  --ms-surface-solid: #14171f;
-  --ms-surface-elevated: rgba(30, 34, 44, 0.78);
-  --ms-surface-pressed: #1d212b;
-  --ms-text-primary: #f4f1ea;
-  --ms-text-secondary: #9ba3b4;
-  --ms-text-muted: #747d90;
+  --ms-canvas: #09090b;
+  --ms-surface: rgba(24, 24, 28, 0.42);
+  --ms-surface-solid: #121215;
+  --ms-surface-elevated: rgba(24, 24, 28, 0.48);
+  --ms-surface-pressed: rgba(255, 255, 255, 0.12);
+  --ms-text-primary: #fafafa;
+  --ms-text-secondary: #a1a1aa;
+  --ms-text-muted: #71717a;
 
-  --ms-amber: #e59a3c;
-  --ms-amber-soft: #281f12;
-  --ms-live: #34c78a;
-  --ms-error: #fb7185;
+  --ms-amber: #f59e0b;
+  --ms-amber-soft: rgba(245, 158, 11, 0.14);
+  --ms-live: #10b981;
+  --ms-error: #f43f5e;
 
-  --ms-cta-bg: #f4f1ea;
-  --ms-cta-text: #0e1015;
+  --ms-cta-bg: #ffffff;
+  --ms-cta-text: #09090b;
 
-  --ms-rim: rgba(255, 248, 235, 0.09);
-  --ms-specular-top: rgba(255, 248, 235, 0.20);
-  --ms-specular-bottom: rgba(255, 248, 235, 0.03);
-  --ms-chromatic-edge: rgba(91, 124, 250, 0.18);
-  --ms-spotlight: rgba(91, 124, 250, 0.14);
+  --ms-rim: rgba(255, 255, 255, 0.11);
+  --ms-specular-top: rgba(255, 255, 255, 0.18);
+  --ms-specular-bottom: rgba(255, 255, 255, 0.04);
+  --ms-chromatic-edge: rgba(255, 255, 255, 0.09);
+  --ms-spotlight: rgba(255, 255, 255, 0.04);
 
-  --ms-dock-top: rgba(24, 27, 35, 0.78);
-  --ms-dock-bottom: rgba(16, 18, 24, 0.82);
-  --ms-dock-capsule-top: rgba(42, 47, 60, 0.90);
-  --ms-dock-capsule-bottom: rgba(28, 32, 42, 0.86);
-  --ms-dock-shadow: 0 20px 44px rgba(4, 6, 12, 0.56);
+  --ms-dock-top: rgba(24, 24, 28, 0.46);
+  --ms-dock-bottom: rgba(16, 16, 20, 0.54);
+  --ms-dock-capsule-top: rgba(255, 255, 255, 0.14);
+  --ms-dock-capsule-bottom: rgba(255, 255, 255, 0.06);
+  --ms-dock-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
 }
 
 @theme {
@@ -115,61 +115,104 @@
 .studio-card {
   position: relative;
   background-color: var(--ms-surface);
-  border: 1px solid var(--ms-rim);
-  backdrop-filter: blur(24px) saturate(185%);
-  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
   box-shadow:
-    inset 0 1px 0 0 var(--ms-specular-top),
-    inset 0 -1px 0 0 var(--ms-specular-bottom),
-    inset 1px 0 0 0 var(--ms-chromatic-edge),
-    0 16px 38px -14px rgba(0, 0, 0, 0.32);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.95),
+    0 0 0 1px rgba(15, 23, 42, 0.05),
+    0 10px 30px -8px rgba(15, 23, 42, 0.06),
+    0 2px 8px -2px rgba(15, 23, 42, 0.03);
 }
 
 .studio-card-elevated {
   position: relative;
   background-color: var(--ms-surface-elevated);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.95),
+    0 0 0 1px rgba(15, 23, 42, 0.05),
+    0 10px 30px -8px rgba(15, 23, 42, 0.06),
+    0 2px 8px -2px rgba(15, 23, 42, 0.03);
+}
+
+[data-theme="dark"] .studio-card,
+.dark .studio-card,
+[data-theme="dark"] .studio-card-elevated,
+.dark .studio-card-elevated {
   border: 1px solid var(--ms-rim);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
   box-shadow:
     inset 0 1px 0 0 var(--ms-specular-top),
     inset 0 -1px 0 0 var(--ms-specular-bottom),
-    0 8px 20px -10px rgba(0, 0, 0, 0.24);
+    inset 1px 0 0 0 var(--ms-chromatic-edge),
+    0 20px 50px rgba(0, 0, 0, 0.55);
 }
 
 .liquid-glass-pill {
   position: relative;
-  backdrop-filter: blur(24px) saturate(190%);
-  -webkit-backdrop-filter: blur(24px) saturate(190%);
-  border: 1px solid var(--ms-rim);
+  background-color: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.9),
+    0 2px 6px rgba(15, 23, 42, 0.02);
+}
+
+.liquid-glass-pill:hover {
+  background-color: rgba(255, 255, 255, 0.82);
+}
+
+[data-theme="dark"] .liquid-glass-pill,
+.dark .liquid-glass-pill {
+  background-color: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
   box-shadow:
     inset 0 1px 0.5px 0 var(--ms-specular-top),
     inset 0 -1px 0 0 var(--ms-specular-bottom),
-    0 10px 26px -10px rgba(0, 0, 0, 0.25);
+    0 10px 26px -10px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme="dark"] .liquid-glass-pill:hover,
+.dark .liquid-glass-pill:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .liquid-glass-pill:active,
+.dark .liquid-glass-pill:active {
+  background-color: rgba(255, 255, 255, 0.12);
 }
 
 .auth-liquid-glass {
   position: relative;
-  background-color: rgba(255, 255, 255, 0.74);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(28px) saturate(190%);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  background-color: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
   box-shadow:
-    inset 0 1.5px 0 0 rgba(255, 255, 255, 0.95),
-    inset 0 -1px 0 0 rgba(20, 23, 31, 0.06),
-    inset 1px 0 0 0 rgba(56, 189, 248, 0.18),
-    0 24px 56px -16px rgba(15, 23, 42, 0.16);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.95),
+    0 0 0 1px rgba(15, 23, 42, 0.05),
+    0 10px 30px -8px rgba(15, 23, 42, 0.06),
+    0 2px 8px -2px rgba(15, 23, 42, 0.03);
 }
 
 [data-theme="dark"] .auth-liquid-glass,
 .dark .auth-liquid-glass {
-  background-color: rgba(20, 23, 32, 0.68);
-  border: 1px solid rgba(255, 248, 235, 0.11);
+  background-color: rgba(24, 24, 28, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 248, 235, 0.22),
-    inset 0 -1px 0 0 rgba(255, 248, 235, 0.04),
-    inset 1px 0 0 0 rgba(99, 125, 255, 0.16),
-    0 28px 64px -16px rgba(0, 0, 0, 0.65);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.04),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.08),
+    0 20px 50px rgba(0, 0, 0, 0.55);
 }
 
 .liquid-lens {

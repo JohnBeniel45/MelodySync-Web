@@ -65,7 +65,7 @@ export function ScenicThemeToggle({
         }`}
         style={{
           background: isDark
-            ? 'linear-gradient(135deg, #09090B 0%, #18181B 52%, #1E1B4B 100%)'
+            ? 'linear-gradient(135deg, #09090B 0%, #141418 55%, #1E1E24 100%)'
             : 'linear-gradient(135deg, #38BDF8 0%, #7DD3FC 55%, #BAE6FD 100%)',
         }}
       >

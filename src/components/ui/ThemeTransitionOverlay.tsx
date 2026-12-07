@@ -58,7 +58,7 @@ export function ThemeTransitionOverlay({ wave }: ThemeTransitionOverlayProps) {
               marginTop: '-60vmax',
               background:
                 wave.toTheme === 'dark'
-                  ? 'radial-gradient(circle, rgba(91,124,250,0.34) 0%, rgba(229,154,60,0.18) 24%, rgba(14,16,21,0.52) 48%, rgba(5,6,9,0) 72%)'
+                  ? 'radial-gradient(circle, rgba(255,255,255,0.22) 0%, rgba(24,24,28,0.48) 32%, rgba(9,9,11,0.64) 55%, rgba(9,9,11,0) 76%)'
                   : 'radial-gradient(circle, rgba(255,243,204,0.68) 0%, rgba(125,211,252,0.36) 34%, rgba(249,247,242,0.22) 55%, rgba(249,247,242,0) 74%)',
             }}
             className="absolute rounded-full gpu-layer"
@@ -78,11 +78,11 @@ export function ThemeTransitionOverlay({ wave }: ThemeTransitionOverlayProps) {
               marginTop: '-50vmax',
               borderColor:
                 wave.toTheme === 'dark'
-                  ? 'rgba(229, 154, 60, 0.65)'
+                  ? 'rgba(255, 255, 255, 0.55)'
                   : 'rgba(56, 189, 248, 0.72)',
               boxShadow:
                 wave.toTheme === 'dark'
-                  ? '0 0 64px rgba(91, 124, 250, 0.45), inset 0 0 38px rgba(229, 154, 60, 0.35)'
+                  ? '0 0 64px rgba(255, 255, 255, 0.32), inset 0 0 38px rgba(255, 255, 255, 0.18)'
                   : '0 0 64px rgba(251, 191, 36, 0.6), inset 0 0 38px rgba(91, 124, 250, 0.32)',
             }}
             className="absolute rounded-full border-2 gpu-layer"
@@ -102,7 +102,7 @@ export function ThemeTransitionOverlay({ wave }: ThemeTransitionOverlayProps) {
               marginTop: '-42.5vmax',
               borderColor:
                 wave.toTheme === 'dark'
-                  ? 'rgba(52, 199, 138, 0.45)'
+                  ? 'rgba(212, 212, 216, 0.38)'
                   : 'rgba(217, 119, 6, 0.5)',
             }}
             className="absolute rounded-full border gpu-layer"

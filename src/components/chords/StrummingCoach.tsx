@@ -198,8 +198,8 @@ export function StrummingCoach({
                   activeStroke === 'X'
                     ? '#F43F5E'
                     : activeStroke === '-'
-                      ? 'rgba(155, 163, 180, 0.45)'
-                      : '#E59A3C'
+                      ? 'rgba(161, 161, 170, 0.45)'
+                      : '#F59E0B'
                 }
               />
             </svg>

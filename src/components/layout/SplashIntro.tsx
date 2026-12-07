@@ -13,7 +13,7 @@ interface FeatureBeat {
   title: string
   startCorner: { xFactor: number; yFactor: number }
   endCorner: { xFactor: number; yFactor: number }
-  accent: 'amber' | 'indigo' | 'emerald'
+  accent: 'amber' | 'ivory' | 'emerald'
 }
 
 const FEATURE_BEATS: FeatureBeat[] = [
@@ -36,7 +36,7 @@ const FEATURE_BEATS: FeatureBeat[] = [
     title: 'Metronome',
     startCorner: { xFactor: -1, yFactor: 0.92 },
     endCorner: { xFactor: 1, yFactor: -0.98 },
-    accent: 'indigo',
+    accent: 'ivory',
   },
   {
     id: 'tuna-ai',
@@ -141,14 +141,14 @@ export function SplashIntro({ onComplete }: SplashIntroProps) {
       role="dialog"
       aria-label="MelodySync Studio Launch"
     >
-      {/* Background Backdrop Layer */}
+      {/* Background Backdrop Layer (Pure Pitch-Obsidian #09090B) */}
       <motion.div
         aria-hidden="true"
         animate={{ opacity: isZoomingThrough ? 0 : 1 }}
         transition={{ duration: 0.58, ease: [0.22, 1, 0.36, 1] }}
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#050609] via-[#07090E] to-[#090B10]"
+        className="pointer-events-none absolute inset-0 bg-[#09090B]"
       >
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_15%,rgba(91,124,250,0.09),transparent_48%),radial-gradient(circle_at_85%_85%,rgba(52,199,138,0.06),transparent_45%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,rgba(255,255,255,0.04),transparent_62%)]" />
         <CosmicUniverseCanvas interactive={false} />
 
         {/* Act 2: Celestial Iris & Luminous Daylight Prism Sweep */}
@@ -180,7 +180,7 @@ export function SplashIntro({ onComplete }: SplashIntroProps) {
           style={{
             border: '2.5px solid rgba(255, 255, 255, 0.85)',
             boxShadow:
-              '0 0 70px rgba(91, 124, 250, 0.45), 0 0 110px rgba(229, 154, 60, 0.35), inset 0 0 48px rgba(56, 189, 248, 0.32)',
+              '0 0 70px rgba(255, 255, 255, 0.42), 0 0 110px rgba(212, 212, 216, 0.25), inset 0 0 48px rgba(255, 255, 255, 0.24)',
           }}
         />
       </motion.div>
@@ -196,7 +196,7 @@ export function SplashIntro({ onComplete }: SplashIntroProps) {
         className={`absolute top-5 right-5 z-30 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold backdrop-blur-xl shadow-lg transition-colors cursor-pointer ${
           isLightAct
             ? 'bg-white/80 border border-black/10 text-[#16181D] hover:bg-white'
-            : 'bg-white/10 border border-white/20 text-[#F4F1EA] hover:bg-white/20'
+            : 'bg-white/10 border border-white/20 text-[#FAFAFA] hover:bg-white/20'
         }`}
       >
         Skip
@@ -222,13 +222,7 @@ export function SplashIntro({ onComplete }: SplashIntroProps) {
                 animate={{ scale: 1.48, opacity: 0 }}
                 transition={{ duration: 0.98, ease: 'easeOut' }}
                 aria-hidden="true"
-                className={`pointer-events-none absolute h-44 w-44 sm:h-56 sm:w-56 rounded-full border-2 ${
-                  activeBeat.accent === 'emerald'
-                    ? 'border-[#34C78A]/45'
-                    : activeBeat.accent === 'indigo'
-                      ? 'border-[#5B7CFA]/45'
-                      : 'border-[#E59A3C]/45'
-                }`}
+                className="pointer-events-none absolute h-44 w-44 sm:h-56 sm:w-56 rounded-full border-2 border-white/20"
               />
 
               {/* Borderless Waving Tuna Bot on Viewport-Clamped Perimeter */}
@@ -267,7 +261,7 @@ export function SplashIntro({ onComplete }: SplashIntroProps) {
                   <img
                     src="/tuna_bot.png"
                     alt=""
-                    className="h-20 w-20 sm:h-28 sm:w-28 object-contain drop-shadow-[0_18px_34px_rgba(229,154,60,0.44)]"
+                    className="h-20 w-20 sm:h-28 sm:w-28 object-contain drop-shadow-[0_14px_30px_rgba(255,255,255,0.22)]"
                   />
 
                   <motion.span
@@ -281,7 +275,7 @@ export function SplashIntro({ onComplete }: SplashIntroProps) {
                     className={`absolute -top-2 -right-7 rounded-full px-2 py-0.5 text-[11px] font-bold shadow-md backdrop-blur-md ${
                       isLightAct
                         ? 'bg-white/90 text-[#16181D] border border-black/10'
-                        : 'bg-[#181B23]/90 text-[#F4F1EA] border border-[#E59A3C]/45'
+                        : 'bg-white/10 text-[#FAFAFA] border border-white/20'
                     }`}
                   >
                     Hi! 👋
@@ -298,7 +292,7 @@ export function SplashIntro({ onComplete }: SplashIntroProps) {
                 className={`tracking-wide leading-[1.04] ${
                   isLightAct
                     ? 'text-[#16181D] drop-shadow-[0_10px_28px_rgba(22,24,29,0.14)]'
-                    : 'bg-gradient-to-b from-[#FFFFFF] via-[#F4F1EA] to-[#E59A3C] bg-clip-text text-transparent drop-shadow-[0_12px_34px_rgba(0,0,0,0.85)]'
+                    : 'bg-gradient-to-b from-[#FFFFFF] via-[#FAFAFA] to-[#D4D4D8] bg-clip-text text-transparent drop-shadow-[0_12px_34px_rgba(0,0,0,0.85)]'
                 }`}
               >
                 {activeBeat.title}
@@ -340,7 +334,7 @@ export function SplashIntro({ onComplete }: SplashIntroProps) {
                       ease: 'easeOut',
                     }}
                     aria-hidden="true"
-                    className="pointer-events-none absolute text-[#E59A3C] text-xl font-bold"
+                    className="pointer-events-none absolute text-[#FAFAFA] text-xl font-bold"
                   >
                     {idx % 2 === 0 ? '♪' : '♫'}
                   </motion.span>
@@ -360,7 +354,7 @@ export function SplashIntro({ onComplete }: SplashIntroProps) {
                   <img
                     src="/tuna_bot.png"
                     alt="MelodySync"
-                    className="h-20 w-20 sm:h-28 sm:w-28 object-contain drop-shadow-[0_18px_36px_rgba(229,154,60,0.48)]"
+                    className="h-20 w-20 sm:h-28 sm:w-28 object-contain drop-shadow-[0_16px_32px_rgba(255,255,255,0.25)]"
                   />
                 </motion.div>
 
@@ -372,9 +366,9 @@ export function SplashIntro({ onComplete }: SplashIntroProps) {
                     ...CHANGA_FONT,
                     fontSize: 'clamp(2.5rem, 8.5vw, 5.5rem)',
                   }}
-                  className="tracking-wide text-[#F4F1EA] drop-shadow-[0_12px_34px_rgba(0,0,0,0.85)]"
+                  className="tracking-wide text-[#FAFAFA] drop-shadow-[0_12px_34px_rgba(0,0,0,0.85)]"
                 >
-                  Melody<span className="text-[#E59A3C]">Sync</span>
+                  Melody<span className="text-[#F59E0B]">Sync</span>
                 </motion.h1>
               </div>
             </motion.div>
@@ -400,7 +394,7 @@ export function SplashIntro({ onComplete }: SplashIntroProps) {
               duration: reducedMotion ? 0.88 : 6.75,
               ease: 'linear',
             }}
-            className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#E59A3C] via-[#F4F1EA] to-[#5B7CFA]"
+            className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#A1A1AA] via-[#FAFAFA] to-[#F59E0B]"
           />
         </div>
       </motion.div>
